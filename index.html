@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#17251f" />
+  <meta name="description" content="昼行 DAYLINE — 一段没有尽头的日光铁路。A quiet endless high-speed railway built with Three.js." />
+  <title>昼行 DAYLINE — An Endless Daylight Railway</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/instrument-serif-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="world-canvas" aria-label="昼行 3D 铁路世界" role="img"></canvas>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <!-- Boot / loading -->
+    <section class="loader" id="loader" aria-label="正在准备旅程">
+      <div class="loader__inner">
+        <div class="loader__mark" aria-hidden="true">
+          <span class="loader__line"></span>
+          <span class="loader__letter">D</span>
+          <span class="loader__line"></span>
+        </div>
+        <p class="loader__title">昼行</p>
+        <p class="loader__en" lang="en">DAYLINE</p>
+        <div class="loader__track" aria-hidden="true">
+          <span id="loader-bar"></span>
+        </div>
+        <div class="loader__meta">
+          <span id="loading-status">正在铺开第一段轨道</span>
+          <span id="loading-percent">0%</span>
+        </div>
+      </div>
+      <p class="loader__foot">A quiet railway through the long light.</p>
+    </section>
+
+    <!-- Home -->
+    <section class="home" id="home-screen" aria-hidden="true">
+      <div class="home__wash" aria-hidden="true"></div>
+      <header class="home__head">
+        <a class="brand" href="#" aria-label="昼行 DAYLINE 首页" data-action="home-logo">
+          <span class="brand__glyph" aria-hidden="true">
+            <svg viewBox="0 0 34 34" fill="none"><path d="M7 6.5h9.4c6.2 0 10.6 4.2 10.6 10.5S22.6 27.5 16.4 27.5H7V6.5Z" stroke="currentColor" stroke-width="1.2"/><path d="M7 17h17.5M12 6.5v21" stroke="currentColor" stroke-width="1.2"/></svg>
+          </span>
+          <span class="brand__type">DAYLINE<small>昼行</small></span>
+        </a>
+        <nav class="home__nav" aria-label="首页导航">
+          <button type="button" class="nav-link" data-action="open-trains">列车 <span lang="en">Trains</span></button>
+          <button type="button" class="nav-link" data-action="open-gift">礼品码 <span lang="en">Code</span></button>
+          <button type="button" class="nav-link" data-action="open-about">关于 <span lang="en">About</span></button>
+        </nav>
+        <div class="home__stamp">
+          <span>ENDLESS DAYLIGHT</span>
+          <span>NO. 01</span>
+        </div>
+      </header>
+
+      <main class="home__main">
+        <div class="home__hero">
+          <div class="home__eyebrow reveal" style="--d: .1s">
+            <span class="eyebrow-line"></span>
+            <span>THE LONG LIGHT · 1867</span>
+          </div>
+          <h1 class="home__title reveal" style="--d: .2s" aria-label="昼行 DAYLINE">
+            <span class="title-cn">昼行</span>
+            <span class="title-en" lang="en">DAYLINE</span>
+          </h1>
+          <p class="home__subtitle reveal" style="--d: .32s">一列永不抵达的火车，<br class="br-mobile" />穿过漫长的白昼。</p>
+          <p class="home__caption reveal" style="--d: .4s" lang="en">A QUIET RAILWAY THROUGH THE LONG LIGHT.</p>
+          <div class="home__actions reveal" style="--d: .5s">
+            <button type="button" class="btn btn--journey" id="btn-begin">
+              <span>启程</span>
+              <span class="btn__meta" lang="en">BEGIN THE JOURNEY</span>
+              <span class="btn__arrow" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 12h15M13 5.5l6.5 6.5L13 18.5" stroke="currentColor" stroke-width="1.2"/></svg>
+              </span>
+            </button>
+            <button type="button" class="btn btn--quiet" data-action="open-trains">
+              <span>选择列车</span>
+              <span class="btn__small" lang="en">ROLLING STOCK</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="home__coordinate" aria-hidden="true">
+          <span>N 36° 12′ 44″</span>
+          <span class="vert-line"></span>
+          <span>E 138° 06′ 12″</span>
+        </div>
+      </main>
+
+      <footer class="home__foot">
+        <div class="home__departure reveal" style="--d: .6s">
+          <span class="micro-label">今日始发 / DEPARTURE</span>
+          <div class="departure-row">
+            <strong id="home-station-name">白川</strong>
+            <span class="departure-line" aria-hidden="true"></span>
+            <span id="home-next-station">青岚</span>
+          </div>
+          <span class="departure-meta"><span id="home-train-name">复兴号 · CR400AF</span> <i></i> <span id="home-clock">17:24</span></span>
+        </div>
+
+        <div class="home__timepick reveal" style="--d: .68s" role="group" aria-label="选择光线">
+          <span class="micro-label">光线 / LIGHT</span>
+          <div class="timepick">
+            <button type="button" class="timepick__item" data-time="dawn" aria-pressed="false"><span>晨</span><small>06:18</small></button>
+            <button type="button" class="timepick__item" data-time="noon" aria-pressed="false"><span>午</span><small>12:42</small></button>
+            <button type="button" class="timepick__item is-active" data-time="dusk" aria-pressed="true"><span>暮</span><small>17:24</small></button>
+          </div>
+        </div>
+
+        <div class="home__hint reveal" style="--d: .74s">
+          <span class="hint-key">ENTER</span>
+          <span>开始旅程</span>
+          <span class="hint-sep"></span>
+          <span>声音建议开启</span>
+        </div>
+      </footer>
+      <div class="home__edge" aria-hidden="true"></div>
+    </section>
+
+    <!-- Train selection -->
+    <aside class="drawer drawer--train" id="train-panel" aria-hidden="true" aria-label="选择列车">
+      <button class="drawer__veil" type="button" data-close="train-panel" aria-label="关闭"></button>
+      <div class="drawer__panel">
+        <header class="drawer__head">
+          <div>
+            <span class="micro-label">ROLLING STOCK / 车型</span>
+            <h2>选择你的列车</h2>
+          </div>
+          <button class="icon-btn icon-btn--close" type="button" data-close="train-panel" aria-label="关闭">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+        </header>
+        <div class="train-list" id="train-list" role="listbox" aria-label="列车列表"></div>
+        <footer class="drawer__foot">
+          <p class="drawer__note">每一列车都会改变速度、惯性与窗外的风声。</p>
+          <button class="btn btn--small btn--solid" type="button" id="btn-train-apply">就用这一列 <span aria-hidden="true">→</span></button>
+        </footer>
+      </div>
+    </aside>
+
+    <!-- About -->
+    <aside class="drawer drawer--about" id="about-panel" aria-hidden="true" aria-label="关于昼行">
+      <button class="drawer__veil" type="button" data-close="about-panel" aria-label="关闭"></button>
+      <div class="drawer__panel">
+        <header class="drawer__head">
+          <div>
+            <span class="micro-label">FIELD NOTES / 关于</span>
+            <h2>一条很长、很亮的线</h2>
+          </div>
+          <button class="icon-btn icon-btn--close" type="button" data-close="about-panel" aria-label="关闭">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+        </header>
+        <div class="about-copy">
+          <p class="about-lede">昼行是一场没有终点的铁路旅行。地图由噪声与曲线现场生成，山、湖、峡湾和车站会随着你的速度持续出现。</p>
+          <p>这里没有输赢，也没有终点。你可以把操控交给惯性，听风从车窗旁过去；也可以在下一座桥前减速，看看水面把光拆成什么样子。</p>
+          <div class="about-rules">
+            <div><span>轨道</span><strong>三条并行线，在渡线处换轨</strong></div>
+            <div><span>物理</span><strong>牵引功率 × 空气阻力 × 坡度 × 惯性</strong></div>
+            <div><span>世界</span><strong>无限程序化地貌与 10 种车站、15 种桥梁</strong></div>
+            <div><span>礼物</span><strong>某些数字会解除限速</strong></div>
+          </div>
+          <p class="about-small">Design research: Wikimedia Commons references for Chinese, Japanese, German and British high-speed trains, stations and bridges. Built with Three.js. Inspired by the calm of Slow Roads.</p>
+          <p class="about-sign">—— 给所有暂时不想抵达的人</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Gift modal -->
+    <div class="modal" id="gift-dialog" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="gift-title">
+      <div class="modal__veil" data-close="gift-dialog"></div>
+      <div class="modal__panel gift-panel">
+        <button class="icon-btn icon-btn--close" type="button" data-close="gift-dialog" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/></svg>
+        </button>
+        <span class="micro-label">A SMALL KEY / 礼品码</span>
+        <h2 id="gift-title">有些数字<br />会让时间失效。</h2>
+        <p class="gift-copy">输入礼品码，解锁这段旅程中被隐藏的那一小部分。</p>
+        <form id="gift-form" novalidate>
+          <label for="gift-input" class="visually-hidden">礼品码</label>
+          <div class="gift-input-row">
+            <input id="gift-input" name="gift" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="输入礼品码" aria-describedby="gift-feedback" />
+            <button class="gift-submit" type="submit" aria-label="兑换礼品码">兑换</button>
+          </div>
+          <p class="gift-feedback" id="gift-feedback" aria-live="polite"></p>
+        </form>
+        <div class="gift-success" id="gift-success" hidden>
+          <span class="gift-success__mark">∞</span>
+          <div><strong>限速已解除</strong><span>UNBOUNDED · 无限速度</span></div>
+        </div>
+        <p class="gift-fine">一个提示：它看起来像某个日期。又或者，是一段开始。</p>
+      </div>
+    </div>
+
+    <!-- HUD -->
+    <section class="hud is-hidden" id="hud" aria-hidden="true">
+      <header class="hud__top">
+        <div class="hud__brand">
+          <span class="brand__glyph brand__glyph--small" aria-hidden="true">
+            <svg viewBox="0 0 34 34" fill="none"><path d="M7 6.5h9.4c6.2 0 10.6 4.2 10.6 10.5S22.6 27.5 16.4 27.5H7V6.5Z" stroke="currentColor" stroke-width="1.2"/><path d="M7 17h17.5M12 6.5v21" stroke="currentColor" stroke-width="1.2"/></svg>
+          </span>
+          <div><strong>昼行</strong><span id="hud-train-serial">CR400AF · 01</span></div>
+        </div>
+        <div class="hud__place">
+          <span class="micro-label" id="hud-region-en">SHIRAKAWA MEADOW</span>
+          <span class="hud__place-name"><span id="hud-region-zh">白川原</span><i></i><span id="hud-clock">17:24</span></span>
+        </div>
+        <div class="hud__actions">
+          <button type="button" class="hud-btn" id="btn-letters" aria-label="打开沿线来信">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6.5h16v11H4zM4.5 7l7.5 6 7.5-6" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span>来信</span><b id="hud-letter-count">0</b>
+          </button>
+          <button type="button" class="hud-btn hud-btn--round" id="btn-sound" aria-label="切换声音">
+            <svg class="sound-on" viewBox="0 0 24 24" fill="none"><path d="M5 10v4h3l4 3V7l-4 3H5ZM16 9.2a4.6 4.6 0 0 1 0 5.6M18.7 6.8a7.8 7.8 0 0 1 0 10.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+            <svg class="sound-off" viewBox="0 0 24 24" fill="none"><path d="M5 10v4h3l4 3V7l-4 3H5ZM16 9.6l4 4.8M20 9.6l-4 4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="hud-btn hud-btn--round" id="btn-pause" aria-label="暂停">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <button class="minimap" id="minimap-open" type="button" aria-label="展开线区地图">
+        <span class="minimap__top"><span>线区图 <small>LOCAL MAP</small></span><span class="minimap__expand"><svg viewBox="0 0 20 20" fill="none"><path d="M7.5 4H4v3.5M12.5 4H16v3.5M7.5 16H4v-3.5M12.5 16H16v-3.5" stroke="currentColor" stroke-width="1"/></svg></span></span>
+        <span class="minimap__canvas-wrap"><canvas id="minimap-canvas"></canvas></span>
+        <span class="minimap__bottom"><span id="minimap-place">白川原</span><span id="minimap-scale">2 km</span></span>
+      </button>
+
+      <div class="radio" id="radio-toast" aria-live="polite" aria-atomic="true">
+        <div class="radio__head"><span class="radio__tag" id="radio-tag">到站</span><span class="radio__meta" id="radio-meta"></span><button type="button" class="radio__close" id="radio-close" aria-label="关闭信息">×</button></div>
+        <h3 id="radio-title">白川站</h3>
+        <p id="radio-text"></p>
+        <div class="radio__rule"></div>
+        <span class="radio__foot">沿线电台 · CHANNEL 07</span>
+      </div>
+
+      <div class="mobile-next" id="mobile-next">
+        <span class="micro-label">NEXT / 下一站</span>
+        <strong id="mobile-next-name">青岚</strong>
+        <em id="mobile-next-distance">2.1 km</em>
+      </div>
+
+      <div class="speed-cluster">
+        <div class="speed-cluster__top">
+          <span class="micro-label">SPEED / 当前速度</span>
+          <span class="limit-pill" id="hud-speed-limit">LIMIT 350</span>
+        </div>
+        <div class="speed-number-row">
+          <span id="hud-speed">000</span>
+          <span class="speed-unit">km/h</span>
+        </div>
+        <div class="power-bars">
+          <div class="power-bar"><span class="power-bar__label">牵引</span><span class="power-bar__track"><i id="hud-traction"></i></span><span class="power-bar__num" id="hud-traction-num">0</span></div>
+          <div class="power-bar"><span class="power-bar__label">制动</span><span class="power-bar__track power-bar__track--brake"><i id="hud-brake"></i></span><span class="power-bar__num" id="hud-brake-num">0</span></div>
+        </div>
+        <div class="speed-cluster__foot">
+          <span id="hud-status">静止 · 站台</span>
+          <span class="force-meta" id="hud-force-meta">牵引 0 kN · 阻力 0 kN</span>
+        </div>
+      </div>
+
+      <div class="journey-panel">
+        <div class="journey-panel__head">
+          <span class="micro-label">NEXT STOP / 下一站</span>
+          <span class="journey-panel__code" id="hud-next-code">DL 02</span>
+        </div>
+        <div class="journey-panel__main">
+          <strong id="hud-next-name">青岚</strong>
+          <span class="journey-panel__en" id="hud-next-en">SEIRAN</span>
+          <span class="journey-panel__distance" id="hud-next-distance">2.4 km</span>
+        </div>
+        <div class="journey-track">
+          <span class="journey-track__line"><i id="hud-progress-fill"></i></span>
+          <span class="journey-track__dot journey-track__dot--start"></span>
+          <span class="journey-track__dot journey-track__dot--end"></span>
+          <span class="journey-track__label" id="hud-progress-start">白川</span>
+          <span class="journey-track__label journey-track__label--end" id="hud-progress-end">青岚</span>
+        </div>
+      </div>
+
+      <div class="switch-panel">
+        <div class="switch-panel__top"><span class="micro-label">ROAD / 轨道</span><span class="switch-panel__hint" id="hud-switch-distance">下一渡线 420 m</span></div>
+        <div class="lane-row" role="group" aria-label="选择轨道">
+          <button class="lane" type="button" data-lane="0" aria-label="切换到左线 A"><span class="lane__key">A</span><span class="lane__track"><i></i></span><span class="lane__name">左线</span></button>
+          <button class="lane is-active" type="button" data-lane="1" aria-label="保持中线 B"><span class="lane__key">B</span><span class="lane__track"><i></i></span><span class="lane__name">中线</span></button>
+          <button class="lane" type="button" data-lane="2" aria-label="切换到右线 C"><span class="lane__key">C</span><span class="lane__track"><i></i></span><span class="lane__name">右线</span></button>
+        </div>
+        <div class="switch-panel__foot"><span id="hud-switch-hint">A / D 预约换轨</span><span class="key-hint"><kbd>W</kbd><kbd>S</kbd> 加速 · 制动</span></div>
+      </div>
+
+      <div class="controls-strip" id="controls-strip">
+        <span><kbd>W</kbd><kbd>S</kbd> 速度</span><span><kbd>A</kbd><kbd>D</kbd> 换轨</span><span><kbd>M</kbd> 地图</span><span><kbd>L</kbd> 来信</span><span><kbd>C</kbd> 视角</span><span><kbd>H</kbd> 鸣笛</span><span><kbd>ESC</kbd> 暂停</span>
+      </div>
+
+      <div class="touch-controls" aria-label="触摸控制">
+        <div class="touch-lanes">
+          <button type="button" data-lane="0" aria-label="换到左线">A</button>
+          <button type="button" data-lane="1" aria-label="换到中线">B</button>
+          <button type="button" data-lane="2" aria-label="换到右线">C</button>
+        </div>
+        <div class="touch-pedals">
+          <button type="button" data-touch="brake" aria-label="制动"><span>制动</span><i>▼</i></button>
+          <button type="button" data-touch="throttle" aria-label="加速"><span>加速</span><i>▲</i></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Journey start curtain -->
+    <div class="journey-transition" id="journey-transition" aria-hidden="true">
+      <div class="journey-transition__inner">
+        <span class="micro-label">DAYLINE 01 · DEPARTURE</span>
+        <strong>白川 <span>→</span> 青岚</strong>
+        <span class="journey-transition__rule"><i></i></span>
+        <span class="journey-transition__note">把世界留在窗外。</span>
+      </div>
+    </div>
+
+    <!-- Letters panel -->
+    <aside class="letters-panel" id="letters-panel" aria-hidden="true" aria-label="沿线来信">
+      <button class="letters-panel__veil" type="button" data-close="letters-panel" aria-label="关闭来信"></button>
+      <div class="letters-panel__body">
+        <header class="letters-head">
+          <div>
+            <span class="micro-label">LETTERS FROM THE LINE / 沿线来信</span>
+            <h2>旅行手记</h2>
+          </div>
+          <button class="icon-btn icon-btn--close" type="button" data-close="letters-panel" aria-label="关闭">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+        </header>
+        <div class="letters-layout">
+          <div class="letters-list" id="letter-list"></div>
+          <article class="letter-read" id="letter-read">
+            <div class="letter-read__empty">
+              <span class="letter-read__stamp">DL</span>
+              <p>还没有收到来信。<br />让列车再往前一点。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Expanded map -->
+    <div class="map-overlay" id="map-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="map-title">
+      <div class="map-overlay__veil" data-close="map-overlay"></div>
+      <div class="map-overlay__panel">
+        <header class="map-head">
+          <div>
+            <span class="micro-label">LINE MAP / 线区图</span>
+            <h2 id="map-title">白川 · 无垠线区</h2>
+          </div>
+          <div class="map-head__actions">
+            <span class="map-legend"><i class="legend-dot"></i>车站 <i class="legend-bridge"></i>桥梁 <i class="legend-water"></i>水域</span>
+            <button class="icon-btn icon-btn--close" type="button" data-close="map-overlay" aria-label="关闭地图">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="map-stage"><canvas id="big-map-canvas"></canvas></div>
+        <footer class="map-foot"><span>地图随车移动 · 无边界</span><span id="map-position">N 36° 12′ 44″ / E 138° 06′ 12″</span></footer>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div class="pause" id="pause-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="pause__backdrop"></div>
+      <div class="pause__panel">
+        <div class="pause__head">
+          <span class="micro-label">STOPPED / 暂停</span>
+          <button class="icon-btn icon-btn--close" id="btn-resume-top" type="button" aria-label="继续旅程">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+        </div>
+        <h2 id="pause-title">让风景<br /><em>再停一会儿。</em></h2>
+        <div class="pause-stats">
+          <div><span>已行驶</span><strong id="pause-distance">0.0 km</strong></div>
+          <div><span>最高速度</span><strong id="pause-max-speed">0 km/h</strong></div>
+          <div><span>收到来信</span><strong id="pause-letters">0</strong></div>
+        </div>
+        <div class="pause__actions">
+          <button type="button" class="btn btn--solid" id="btn-resume"><span>继续旅程</span><span class="btn__meta" lang="en">RESUME</span></button>
+          <button type="button" class="pause-link" id="btn-pause-gift">输入礼品码 <span>→</span></button>
+          <button type="button" class="pause-link" id="btn-pause-about">旅行说明 <span>→</span></button>
+          <button type="button" class="pause-link pause-link--muted" id="btn-restart">重新开始 <span>↺</span></button>
+        </div>
+        <footer class="pause__foot"><span>速度与惯性会一直在这里等你。</span><span id="pause-clock">17:24</span></footer>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+    <div class="unlock-flash" id="unlock-flash" aria-hidden="true"><span>∞</span></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

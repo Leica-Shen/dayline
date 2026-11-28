@@ -1,0 +1,36 @@
+{
+  "name": "dayline",
+  "version": "1.0.0",
+  "description": "DAYLINE · 昼行 — an endless, procedurally generated high-speed railway journey built with Three.js.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5190",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5191",
+    "test": "node scripts/test-physics.mjs"
+  },
+  "keywords": [
+    "threejs",
+    "railway",
+    "procedural",
+    "webgl",
+    "game"
+  ],
+  "author": "Leica Shen",
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "vite": "^7.1.7"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Leica-Shen/dayline.git"
+  },
+  "homepage": "https://github.com/Leica-Shen/dayline"
+}
