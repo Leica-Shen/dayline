@@ -22,6 +22,7 @@ uniform vec3 uSkyHorizon;
 uniform vec3 uSkyLow;
 uniform vec3 uCloudColor;
 uniform float uCloudCover;
+uniform sampler2D uCloudMap;
 uniform float uTime;
 
 float hash21(vec2 p) {
@@ -49,75 +50,86 @@ float fbm(vec2 p) {
   }
   return v;
 }
+float cloudField(vec2 p) {
+  float warp = fbm(p * 1.25 + vec2(3.4, 8.1) + uTime * 0.0018);
+  float broad = fbm(p + vec2(warp * 0.75, warp * 0.34) + vec2(11.0));
+  float fine = fbm(p * 2.7 - vec2(warp * 0.9, warp * 0.55) + vec2(4.0));
+  return broad * 0.72 + fine * 0.38;
+}
 
 void main() {
   vec3 dir = normalize(vDir);
-  float y = clamp(dir.y, -0.12, 1.0);
-  float horizon = smoothstep(-0.035, 0.22, y);
-  vec3 base = mix(uSkyLow, uSkyHorizon, smoothstep(-0.08, 0.06, y));
-  base = mix(base, uSkyTop, smoothstep(0.025, 0.46, y));
-  base = mix(base, uSkyTop * 0.7, smoothstep(0.46, 1.0, y) * 0.46);
-
-  // A warm, directional haze sitting just above the horizon.
-  vec3 flatDir = normalize(vec3(dir.x, 0.0, dir.z) + vec3(0.0001));
+  float y = dir.y;
+  float flatLen = length(dir.xz);
+  vec3 flatDir = flatLen > 0.0001 ? vec3(dir.x, 0.0, dir.z) / flatLen : vec3(0.0, 0.0, 1.0);
   vec3 flatSun = normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + vec3(0.0001));
-  float az = max(dot(flatDir, flatSun), 0.0);
-  float haze = pow(az, 5.0) * (1.0 - smoothstep(0.0, 0.42, abs(y))) * 0.65;
-  base = mix(base, uSunColor * 1.05 + uSkyHorizon * 0.35, haze);
+  float sunAzimuth = max(dot(flatDir, flatSun), 0.0);
+
+  // Stratified atmosphere. A warm Mie halo lives near the horizon while the
+  // zenith falls toward a colder, deeper blue.
+  float t = clamp(y, 0.0, 1.0);
+  vec3 sky = mix(uSkyHorizon, uSkyTop, pow(t, 0.30));
+  sky = mix(uSkyLow, sky, smoothstep(-0.06, 0.10, y));
+  float horizon = exp(-max(y, 0.0) * 7.0);
+  float sunSide = pow(sunAzimuth, 4.0) * horizon;
+  sky = mix(sky, uSunColor * 0.82 + uSkyHorizon * 0.25, sunSide * 0.42);
+  sky *= mix(1.0, 0.83, smoothstep(0.62, 1.0, t));
 
   float mu = max(dot(dir, uSunDir), 0.0);
-  float sunDisk = smoothstep(0.99975, 0.99994, mu);
   float innerHalo = pow(mu, 160.0);
-  float mediumHalo = pow(mu, 36.0);
-  float broadHalo = pow(mu, 9.0);
-  vec3 sunGlow = uSunColor * (innerHalo * 3.0 + mediumHalo * 0.34 + broadHalo * 0.17);
-  base += sunGlow;
-  base += uSunColor * sunDisk * 9.0;
+  float mediumHalo = pow(mu, 34.0);
+  float broadHalo = pow(mu, 8.0);
+  sky += uSunColor * (innerHalo * 0.7 + mediumHalo * 0.08 + broadHalo * 0.035);
+  float limb = smoothstep(0.99982, 0.99996, mu);
+  sky += uSunColor * limb * 4.2;
 
-  // High, wind-drawn cirrus. Projected on a virtual cloud deck.
-  float cloudFade = smoothstep(0.025, 0.22, y);
-  vec2 cloudUv = dir.xz / (max(dir.y, 0.055) + 0.12);
-  cloudUv = cloudUv * 0.72 + vec2(uTime * 0.0018, uTime * 0.0008);
-  float n = fbm(cloudUv * 1.05 + vec2(11.0));
-  float n2 = fbm(cloudUv * 2.3 - vec2(4.0) + n * 0.8);
-  float cloud = smoothstep(0.5, 0.71, n * 0.62 + n2 * 0.52) * uCloudCover * cloudFade;
-  cloud *= 1.0 - smoothstep(0.7, 1.0, y) * 0.32;
-  cloud *= smoothstep(0.0, 0.12, y + dir.x * 0.03);
-  vec3 cloudShade = mix(uCloudColor * 0.65, uCloudColor * 1.08, smoothstep(-0.2, 0.8, dot(dir, uSunDir)));
-  base = mix(base, cloudShade, cloud * 0.7);
+  // Authored equirectangular cloud map. The texture contains a cumulus
+  // density, a thicker underbelly mask and a separate cirrus veil. Keeping
+  // the shapes in a texture gives them the soft, broken silhouettes that a
+  // real cloud bank has; the shader supplies time-of-day colour and sun light.
+  vec2 cloudUv = vec2(
+    atan(dir.z, dir.x) * 0.15915494 + 0.5,
+    asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5
+  );
+  cloudUv.x = fract(cloudUv.x + uTime * 0.00022);
+  cloudUv.y = 1.0 - cloudUv.y;
+  vec4 cloudTex = texture2D(uCloudMap, cloudUv);
+  float cumulus = cloudTex.r;
+  float thickness = cloudTex.g;
+  float cirrus = cloudTex.b;
+  float cloudFade = smoothstep(0.004, 0.045, dir.y);
+  float sunFace = max(dot(flatDir, flatSun), 0.0);
+  float edge = smoothstep(0.04, 0.34, thickness) * (1.0 - smoothstep(0.38, 0.82, thickness));
+  vec3 cloudShadow = mix(uSkyTop * 0.62, uCloudColor * 0.40, 0.38);
+  vec3 cloudLight = mix(uCloudColor * 0.82, uSunColor * 1.06, 0.20 + 0.55 * sunFace);
+  vec3 cumulusCol = mix(cloudShadow, cloudLight, 0.24 + 0.66 * (1.0 - thickness) + 0.12 * edge);
+  cumulusCol += uSunColor * edge * 0.11;
+  sky = mix(sky, cumulusCol, cumulus * uCloudCover * cloudFade * 0.95);
 
-  // A second, lower cloud deck catches the low sunlight and gives the sky
-  // structure near the horizon. It uses a long, stretched projection so the
-  // shapes read as weather fronts rather than billboards.
-  vec2 lowUv = dir.xz / (max(dir.y, 0.005) + 0.045);
-  lowUv = lowUv * 0.11 + vec2(uTime * 0.0009, uTime * 0.0003);
-  float lowBase = fbm(lowUv * vec2(0.75, 1.35) + vec2(23.0));
-  float lowDetail = fbm(lowUv * vec2(1.9, 3.1) - vec2(8.0));
-  float lowMask = smoothstep(0.48, 0.63, lowBase * 0.72 + lowDetail * 0.44);
-  float lowBand = exp(-pow((y - 0.16) / 0.19, 2.0)) * smoothstep(0.012, 0.075, y);
-  float lowSun = pow(max(dot(flatDir, flatSun), 0.0), 3.0);
-  vec3 lowCloud = mix(uCloudColor * 0.72, uSunColor * 1.08, 0.25 + lowSun * 0.55);
-  base = mix(base, lowCloud, lowMask * uCloudCover * lowBand * 0.72);
+  vec3 cirrusCol = mix(uSkyTop * 0.8, uSunColor * 0.8 + uCloudColor * 0.25, 0.35 + 0.45 * sunFace);
+  sky = mix(sky, cirrusCol, cirrus * cloudFade * 0.20);
 
-  // Low, almost invisible wisps near the horizon give the air depth.
-  float mist = fbm(vec2(dir.x * 2.8, dir.z * 2.8) + uTime * 0.003) * (1.0 - smoothstep(0.0, 0.16, y));
-  base = mix(base, uSkyHorizon * 1.01, mist * 0.13 * uCloudCover);
+  // The atmosphere thickens into the haze colour at the very horizon.
+  float mist = (1.0 - smoothstep(-0.02, 0.10, y)) * 0.2;
+  sky = mix(sky, uSkyHorizon, mist);
 
-  // Dithering: keeps those large gradients from banding on 8-bit displays.
   float dither = (hash21(gl_FragCoord.xy * 0.73 + uTime) - 0.5) * 0.008;
-  base += dither;
+  sky += dither;
 
-  gl_FragColor = vec4(base, 1.0);
+  gl_FragColor = vec4(sky, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
 
-function sunDirectionFromPreset(preset, out = new THREE.Vector3()) {
-  const el = deg(preset.sunElevation);
-  const az = deg(preset.sunAzimuth);
-  out.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
-  return out;
+function sunDirectionFromPreset(preset) {
+  const elevation = deg(preset.sunElevation);
+  const azimuth = deg(preset.sunAzimuth);
+  return new THREE.Vector3(
+    Math.cos(elevation) * Math.sin(azimuth),
+    Math.sin(elevation),
+    Math.cos(elevation) * Math.cos(azimuth)
+  ).normalize();
 }
 
 function makeWaterNormalTexture() {
@@ -337,7 +349,8 @@ class CloudLayer {
       fog: false
     });
     this.sunGlow = new THREE.Sprite(this.sunGlowMaterial);
-    this.sunGlow.scale.set(1500, 1500, 1);
+    this.sunGlow.scale.set(620, 620, 1);
+    this.sunGlow.visible = false;
     this.sunGlow.renderOrder = -45;
     scene.add(this.sunGlow);
     this.time = 0;
@@ -360,7 +373,7 @@ class CloudLayer {
     }
     this.sunGlow.position.copy(camera.position).addScaledVector(sunDir, 6800);
     this.sunGlowMaterial.color.copy(sunColor);
-    this.sunGlowMaterial.opacity = 0.34 + 0.08 * Math.sin(this.time * 0.1);
+    this.sunGlowMaterial.opacity = 0.14 + 0.04 * Math.sin(this.time * 0.1);
   }
 }
 
@@ -423,8 +436,25 @@ export class Environment {
       uSkyLow: { value: new THREE.Color(this.preset.skyLow) },
       uCloudColor: { value: new THREE.Color(this.preset.cloudColor) },
       uCloudCover: { value: this.preset.cloudCover },
+      uCloudMap: { value: null },
       uTime: { value: 0 }
     };
+
+    const cloudData = new Uint8Array([0, 0, 0, 255]);
+    const placeholder = new THREE.DataTexture(cloudData, 1, 1, THREE.RGBAFormat);
+    placeholder.needsUpdate = true;
+    this.skyUniforms.uCloudMap.value = placeholder;
+    const cloudTexture = new THREE.TextureLoader().load('/textures/clouds.png', (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      tex.needsUpdate = true;
+      this.skyUniforms.uCloudMap.value = tex;
+      if (this.skyMaterial) this.skyMaterial.needsUpdate = true;
+    });
 
     this.skyMaterial = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
@@ -444,15 +474,16 @@ export class Environment {
     this.sunLight = new THREE.DirectionalLight(new THREE.Color(this.preset.sunColor), this.preset.sunIntensity);
     this.sunLight.name = 'sun';
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const compact = window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760;
+    this.sunLight.shadow.mapSize.set(compact ? 2048 : 4096, compact ? 2048 : 4096);
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 1100;
-    this.sunLight.shadow.camera.left = -240;
-    this.sunLight.shadow.camera.right = 240;
-    this.sunLight.shadow.camera.top = 240;
-    this.sunLight.shadow.camera.bottom = -240;
+    this.sunLight.shadow.camera.far = 1350;
+    this.sunLight.shadow.camera.left = -300;
+    this.sunLight.shadow.camera.right = 300;
+    this.sunLight.shadow.camera.top = 300;
+    this.sunLight.shadow.camera.bottom = -300;
     this.sunLight.shadow.bias = -0.0003;
-    this.sunLight.shadow.normalBias = 0.12;
+    this.sunLight.shadow.normalBias = 0.075;
     this.sunLight.target.position.set(0, 0, 0);
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
@@ -475,6 +506,9 @@ export class Environment {
     this.waterColor = new THREE.Color(this.preset.waterColor);
     this.water = new WaterManager(scene, this);
     this.clouds = new CloudLayer(scene);
+    // The old billboard cloud layer reads as painted cutouts against the new
+    // cinematic sky; keep it available for reference but out of the render.
+    this.clouds.group.visible = false;
     this.events = new EventTarget();
   }
 
@@ -624,10 +658,12 @@ export class Environment {
     this.sunLight.target.updateMatrixWorld();
     this.sunLight.shadow.camera.updateProjectionMatrix();
     this.water.update(this.time, focus, camera);
-    this.clouds.update(dt, camera, this.sunDir, {
-      cloudColor: this.skyUniforms.uCloudColor.value,
-      sunColor: this.skyUniforms.uSunColor.value
-    });
+    if (this.clouds.group.visible) {
+      this.clouds.update(dt, camera, this.sunDir, {
+        cloudColor: this.skyUniforms.uCloudColor.value,
+        sunColor: this.skyUniforms.uSunColor.value
+      });
+    }
   }
 }
 

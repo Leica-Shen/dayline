@@ -220,6 +220,9 @@
             <svg class="sound-on" viewBox="0 0 24 24" fill="none"><path d="M5 10v4h3l4 3V7l-4 3H5ZM16 9.2a4.6 4.6 0 0 1 0 5.6M18.7 6.8a7.8 7.8 0 0 1 0 10.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
             <svg class="sound-off" viewBox="0 0 24 24" fill="none"><path d="M5 10v4h3l4 3V7l-4 3H5ZM16 9.6l4 4.8M20 9.6l-4 4.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
           </button>
+          <button type="button" class="hud-btn hud-btn--round" id="btn-camera" aria-label="切换视角" title="切换视角 · C">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="3.8" y="7" width="16.4" height="11" rx="1.4" stroke="currentColor" stroke-width="1.25"/><circle cx="12" cy="12.5" r="3.1" stroke="currentColor" stroke-width="1.25"/><path d="M8.5 7l1.4-2.1h4.2L15.5 7" stroke="currentColor" stroke-width="1.25"/><circle cx="18.2" cy="16.4" r=".65" fill="currentColor"/></svg>
+          </button>
           <button type="button" class="hud-btn hud-btn--round" id="btn-pause" aria-label="暂停">
             <svg viewBox="0 0 24 24" fill="none"><path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
@@ -309,7 +312,22 @@
           <button type="button" data-touch="throttle" aria-label="加速"><span>加速</span><i>▲</i></button>
         </div>
       </div>
+
+      <div class="view-dock" id="view-dock" role="group" aria-label="摄像机视角">
+        <span class="view-dock__eyebrow">VIEW / 视角</span>
+        <div class="view-dock__items">
+          <button type="button" class="view-chip is-active" data-camera="chase" aria-pressed="true"><b>追</b><span>追车</span><small>CHASE</small></button>
+          <button type="button" class="view-chip" data-camera="cab" aria-pressed="false"><b>驾</b><span>驾驶室</span><small>CAB</small></button>
+          <button type="button" class="view-chip" data-camera="passenger" aria-pressed="false"><b>窗</b><span>车窗</span><small>WINDOW</small></button>
+          <button type="button" class="view-chip" data-camera="lineside" aria-pressed="false"><b>旁</b><span>线旁</span><small>LINESIDE</small></button>
+          <button type="button" class="view-chip" data-camera="cinema" aria-pressed="false"><b>影</b><span>电影</span><small>CINEMA</small></button>
+          <button type="button" class="view-chip" data-camera="free" aria-pressed="false"><b>自</b><span>自由</span><small>FREE</small></button>
+        </div>
+      </div>
     </section>
+
+    <div class="cinema-bars" id="cinema-bars" aria-hidden="true"><i></i><i><span>DAYLINE  /  A QUIET RAILWAY</span></i></div>
+    <div class="view-cut" id="view-cut" aria-hidden="true"></div>
 
     <!-- Journey start curtain -->
     <div class="journey-transition" id="journey-transition" aria-hidden="true">

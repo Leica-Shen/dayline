@@ -1,18 +1,22 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep, easeInOutCubic } from '../core/math.js';
-import { lanePosition, pathPoint, pathRight, pathYaw, routeY } from '../world/path.js';
+import { lanePosition, pathPoint, pathRight, pathYaw, routeY, nextBridge } from '../world/path.js';
 import { terrainHeight } from '../world/terrain.js';
 
 const MODES = [
-  { id: 'chase', name: '追光', en: 'CHASE' },
-  { id: 'vista', name: '远望', en: 'VISTA' },
-  { id: 'close', name: '贴近', en: 'CLOSE' }
+  { id: 'chase', name: '追车', en: 'CHASE' },
+  { id: 'cab', name: '驾驶室', en: 'CAB' },
+  { id: 'passenger', name: '车窗', en: 'WINDOW' },
+  { id: 'lineside', name: '线旁', en: 'LINESIDE' },
+  { id: 'cinema', name: '电影', en: 'CINEMA' },
+  { id: 'free', name: '自由', en: 'FREE' }
 ];
 
 export class ChaseCamera {
-  constructor(camera, trainModel) {
+  constructor(camera, train) {
     this.camera = camera;
-    this.train = trainModel;
+    this.train = train;
+    this.interior = null;
     this.modeIndex = 0;
     this.modes = MODES;
     this.current = new THREE.Vector3();
@@ -26,17 +30,59 @@ export class ChaseCamera {
     this.transitionT = 1;
     this.baseFov = 55;
     this.menuCenter = new THREE.Vector3();
+    this.cinemaTime = 0;
+    this.lineside = null;
+    this.linesideSide = 1;
+    this.freeYaw = -0.85;
+    this.freePitch = 0.24;
+    this.freeDistance = 46;
+    this.freeTarget = new THREE.Vector3();
+    this.freeDesired = new THREE.Vector3();
+    this.freeLook = new THREE.Vector3();
+    this.modeCut = false;
   }
 
   get mode() {
     return this.modes[this.modeIndex];
   }
 
+  getModes() {
+    return this.modes;
+  }
+
+  setMode(id) {
+    const index = this.modes.findIndex((m) => m.id === id);
+    if (index < 0 || index === this.modeIndex) return this.mode;
+    this.modeIndex = index;
+    this.cinemaTime = 0;
+    this.lineside = null;
+    this.modeCut = true;
+    this.transitionFrom = this.camera.position.clone();
+    this.transitionT = 1;
+    return this.mode;
+  }
+
   cycle() {
     this.modeIndex = (this.modeIndex + 1) % this.modes.length;
+    this.cinemaTime = 0;
+    this.lineside = null;
+    this.modeCut = true;
     this.transitionFrom = this.camera.position.clone();
-    this.transitionT = 0;
+    this.transitionT = 1;
     return this.mode;
+  }
+
+  rotateFree(dx, dy) {
+    this.freeYaw += dx * 0.006;
+    this.freePitch = clamp(this.freePitch + dy * 0.004, -0.12, 1.06);
+  }
+
+  zoomFree(delta) {
+    this.freeDistance = clamp(this.freeDistance + delta * 0.06, 9, 190);
+  }
+
+  offsetAt(laneOffset, z) {
+    return typeof laneOffset === 'function' ? laneOffset(z) : laneOffset;
   }
 
   updateMenu(dt, physics, orbit = 0) {
@@ -77,84 +123,120 @@ export class ChaseCamera {
   update(dt, physics, laneOffset, speedFactor) {
     this.time += dt;
     const mode = this.mode.id;
+    if ((mode === 'cab' || mode === 'passenger') && this.interior) {
+      if (this.interior.getPose(mode, this.camera)) {
+        this.lookAt.copy(this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(20).add(this.camera.position));
+        this.modeCut = false;
+        return;
+      }
+    }
+
     const zHead = physics.z;
-    const carCount = this.train.carCount || 5;
+    const carCount = this.train.carCount || 6;
     const trainLength = carCount * (this.train.pitch || 24.2);
-    const lastZ = zHead - trainLength;
-    let cameraZ;
-    let sideOffset;
-    let height;
-    let lookZ;
-    let lookY;
-    let lookSide;
-    let baseFov;
+    const headOffset = this.offsetAt(laneOffset, zHead);
+    let targetFov = 55;
+    let damping = 5.2;
+    let vertical = 4.8;
+    let snap = this.modeCut;
+    this.camera.up.set(0, 1, 0);
 
-    if (mode === 'vista') {
-      cameraZ = zHead - trainLength * 0.7;
-      sideOffset = -68;
-      height = 24;
-      lookZ = zHead - trainLength * 0.3;
-      lookY = 1.8;
-      lookSide = 0;
-      baseFov = 41;
-    } else if (mode === 'close') {
-      cameraZ = lastZ - 13;
-      sideOffset = 5.4;
-      height = 4.4;
-      lookZ = zHead + 25;
-      lookY = 2.0;
-      lookSide = 0;
-      baseFov = 61;
+    if (mode === 'chase') {
+      const lastZ = zHead - trainLength;
+      const cameraZ = lastZ - 21 + speedFactor * -3.5;
+      const sideOffset = -12.8 * (1 + speedFactor * 0.10);
+      const lookZ = zHead - 2 + speedFactor * 62;
+      const p = lanePosition(cameraZ, this.offsetAt(laneOffset, cameraZ) + sideOffset, 0);
+      const ground = terrainHeight(p.x, p.z);
+      const extraBack = speedFactor * 14;
+      const targetY = Math.max(p.y + 9.3 + speedFactor * 2.5, ground + 3.4);
+      const shakeAmp = Math.pow(speedFactor, 2) * 0.045;
+      this.desired.set(
+        p.x + Math.sin(this.time * 9.4) * shakeAmp,
+        targetY + Math.cos(this.time * 7.8 + 1.1) * shakeAmp * 0.7,
+        p.z - extraBack
+      );
+      const lookP = lanePosition(lookZ, this.offsetAt(laneOffset, lookZ), 0);
+      const lookGround = terrainHeight(lookP.x, lookP.z);
+      this.lookTarget.set(lookP.x, Math.max(lookP.y + 2.25, lookGround + 1.5), lookP.z);
+      targetFov = 55 + speedFactor * 10;
+    } else if (mode === 'cinema') {
+      this.cinemaTime += dt;
+      const t = this.cinemaTime;
+      const midZ = zHead - trainLength * 0.48;
+      const side = 50 + Math.sin(t * 0.045) * 5 + smoothstep(0, 7, t) * 6;
+      const camZ = midZ + 14 + Math.sin(t * 0.031) * 12;
+      const p = lanePosition(camZ, this.offsetAt(laneOffset, camZ) - side, 0);
+      const ground = terrainHeight(p.x, p.z);
+      const height = 10.5 + Math.sin(t * 0.055 + 1.0) * 1.8;
+      this.desired.set(p.x, Math.max(p.y + height, ground + 5.2), p.z);
+      const targetP = lanePosition(zHead - trainLength * 0.42, this.offsetAt(laneOffset, zHead - trainLength * 0.42), 0);
+      this.lookTarget.set(targetP.x, targetP.y + 2.4, targetP.z);
+      targetFov = 35 + Math.sin(t * 0.04) * 1.2;
+      damping = 6.5;
+      vertical = 6.0;
+      snap = true;
+    } else if (mode === 'lineside') {
+      if (!this.lineside || zHead > this.lineside.anchorZ + 55) {
+        const aheadBridge = nextBridge(zHead + 50);
+        const useBridge = aheadBridge && aheadBridge.centerZ - zHead < 850 && aheadBridge.centerZ - zHead > 80;
+        const anchorZ = useBridge ? aheadBridge.centerZ - 35 : zHead + 95;
+        this.linesideSide *= -1;
+        const lateral = this.linesideSide * (useBridge ? 44 : 30);
+        this.lineside = { anchorZ, lateral, height: useBridge ? 14 : 7.5 + Math.sin(this.time * 0.1) * 1.2 };
+        this.lineside.baseY = routeY(anchorZ);
+      }
+      const l = this.lineside;
+      const p = lanePosition(l.anchorZ, this.offsetAt(laneOffset, l.anchorZ) + l.lateral, 0);
+      const ground = terrainHeight(p.x, p.z);
+      this.desired.set(p.x, Math.max(l.baseY + l.height, ground + 3.2), p.z);
+      const targetP = lanePosition(zHead - trainLength * 0.20, headOffset, 0);
+      this.lookTarget.set(targetP.x, targetP.y + 2.6, targetP.z);
+      targetFov = 43;
+      damping = 999;
+      vertical = 999;
+      snap = true;
+    } else if (mode === 'free') {
+      const midZ = zHead - trainLength * 0.48;
+      const targetP = lanePosition(midZ, this.offsetAt(laneOffset, midZ), 0);
+      this.freeTarget.set(targetP.x, targetP.y + 2.2, targetP.z);
+      const yaw = pathYaw(midZ) + this.freeYaw;
+      const horizontal = Math.cos(this.freePitch) * this.freeDistance;
+      this.freeDesired.set(
+        this.freeTarget.x + Math.sin(yaw) * horizontal,
+        this.freeTarget.y + Math.sin(this.freePitch) * this.freeDistance + 1.8,
+        this.freeTarget.z + Math.cos(yaw) * horizontal
+      );
+      const ground = terrainHeight(this.freeDesired.x, this.freeDesired.z);
+      this.freeDesired.y = Math.max(this.freeDesired.y, ground + 2.2);
+      this.desired.copy(this.freeDesired);
+      this.lookTarget.copy(this.freeTarget);
+      targetFov = 55;
+      damping = 11;
+      vertical = 9;
+      snap = this.modeCut;
     } else {
-      cameraZ = lastZ - 21;
-      sideOffset = -12.8;
-      height = 9.3;
-      lookZ = zHead - 2 + speedFactor * 62;
-      lookY = 2.25;
-      lookSide = 0;
-      baseFov = 55;
+      // Unknown mode: use a safe chase framing.
+      const p = lanePosition(zHead - trainLength - 20, headOffset - 12, 9);
+      this.desired.set(p.x, p.y, p.z);
+      this.lookTarget.set(p.x, p.y + 2, p.z + 30);
     }
 
-    const ahead = lanePosition(lookZ, lookSide);
-    const extraBack = mode === 'chase' ? speedFactor * 14 : speedFactor * 4;
-    const p = lanePosition(cameraZ - extraBack, sideOffset * (1 + speedFactor * 0.22), 0);
-    const ground = terrainHeight(p.x, p.z);
-    const targetY = Math.max(p.y + height + speedFactor * 2.5, ground + 3.4);
-    const shakeAmp = Math.pow(speedFactor, 2) * 0.045;
-    const shakeX = Math.sin(this.time * 9.4) * shakeAmp;
-    const shakeY = Math.cos(this.time * 7.8 + 1.1) * shakeAmp * 0.7;
-
-    this.desired.set(p.x + shakeX, targetY + shakeY, p.z);
-    const aheadGround = terrainHeight(ahead.x, ahead.z);
-    this.lookTarget.set(
-      ahead.x,
-      Math.max(ahead.y + lookY, aheadGround + 1.5),
-      ahead.z
-    );
-
-    if (!this.initialized) {
-      this.current.copy(this.desired);
-      this.lookAt.copy(this.lookTarget);
+    if (snap || !this.initialized) {
       this.camera.position.copy(this.desired);
+      this.lookAt.copy(this.lookTarget);
       this.initialized = true;
-    }
-
-    if (this.transitionT < 1) {
-      this.transitionT = Math.min(1, this.transitionT + dt / 1.25);
-      const t = easeInOutCubic(this.transitionT);
-      this.camera.position.copy(this.transitionFrom).lerp(this.desired, t);
+      this.modeCut = false;
     } else {
-      const smooth = 1 - Math.exp(-(mode === 'vista' ? 3.2 : 5.6) * dt);
-      const verticalSmooth = 1 - Math.exp(-4.8 * dt);
+      const smooth = 1 - Math.exp(-damping * dt);
+      const vs = 1 - Math.exp(-vertical * dt);
       this.camera.position.x = lerp(this.camera.position.x, this.desired.x, smooth);
       this.camera.position.z = lerp(this.camera.position.z, this.desired.z, smooth);
-      this.camera.position.y = lerp(this.camera.position.y, this.desired.y, verticalSmooth);
+      this.camera.position.y = lerp(this.camera.position.y, this.desired.y, vs);
+      this.lookAt.lerp(this.lookTarget, 1 - Math.exp(-Math.min(8, damping) * dt));
     }
-
-    this.lookAt.lerp(this.lookTarget, 1 - Math.exp(-(mode === 'vista' ? 3.6 : 5.4) * dt));
     this.camera.lookAt(this.lookAt);
-    const targetFov = baseFov + speedFactor * (mode === 'close' ? 15 : 10);
-    this.camera.fov = damp(this.camera.fov, targetFov, 2.2, dt);
+    this.camera.fov = damp(this.camera.fov, targetFov, 2.8, dt);
     this.camera.updateProjectionMatrix();
   }
 

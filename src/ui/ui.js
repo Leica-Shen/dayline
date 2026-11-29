@@ -47,6 +47,11 @@ export class UI {
     this.giftSuccess = $('#gift-success');
     this.letterCount = $('#hud-letter-count');
     this.journeyTransition = $('#journey-transition');
+    this.cinemaBars = $('#cinema-bars');
+    this.viewCut = $('#view-cut');
+    this.btnCamera = $('#btn-camera');
+    this.cameraMode = 'chase';
+    this.cutTimer = null;
 
     this.bindGlobal();
     this.bindHome();
@@ -120,6 +125,10 @@ export class UI {
       this.callbacks.onToggleSound?.();
     });
     $('#btn-pause').addEventListener('click', () => this.callbacks.onPause?.());
+    this.btnCamera?.addEventListener('click', () => this.callbacks.onCameraCycle?.());
+    $$('.view-chip').forEach((chip) => {
+      chip.addEventListener('click', () => this.callbacks.onCameraSelect?.(chip.dataset.camera));
+    });
     $('#radio-close').addEventListener('click', () => this.hideRadio());
     $('#btn-resume-top').addEventListener('click', () => this.resumeFromPause());
     $('#btn-resume').addEventListener('click', () => this.resumeFromPause());
@@ -322,6 +331,39 @@ export class UI {
       }, 2450);
     }
     this.callbacks.onJourneyBegan?.();
+  }
+
+  setCameraMode(id, modes = []) {
+    this.cameraMode = id;
+    const immersive = id && id !== 'chase';
+    this.hud.classList.toggle('is-immersive', !!immersive);
+    this.hud.classList.toggle('is-cinema', id === 'cinema');
+    this.hud.classList.toggle('is-cab', id === 'cab');
+    this.hud.classList.toggle('is-passenger', id === 'passenger');
+    this.hud.classList.toggle('is-free', id === 'free');
+    document.body.dataset.camera = id || 'chase';
+    this.cinemaBars?.classList.toggle('is-visible', id === 'cinema' && this.started);
+    this.cinemaBars?.setAttribute('aria-hidden', id === 'cinema' ? 'false' : 'true');
+    $$('.view-chip').forEach((chip) => {
+      const active = chip.dataset.camera === id;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const mode = modes.find((m) => m.id === id);
+    if (this.btnCamera) {
+      this.btnCamera.setAttribute('aria-label', `切换视角，当前${mode?.name || id}`);
+      this.btnCamera.title = `切换视角 · ${mode?.name || id}（C）`;
+    }
+  }
+
+  flashCameraCut() {
+    if (!this.viewCut || prefersReducedMotion) return;
+    clearTimeout(this.cutTimer);
+    this.viewCut.classList.remove('is-active');
+    // Force the animation to restart on rapid camera changes.
+    void this.viewCut.offsetWidth;
+    this.viewCut.classList.add('is-active');
+    this.cutTimer = setTimeout(() => this.viewCut.classList.remove('is-active'), 420);
   }
 
   updateHud(data) {

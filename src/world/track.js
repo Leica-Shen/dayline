@@ -21,29 +21,54 @@ const LANE_OFFSETS = [-4.55, 0, 4.55];
 const GAUGE_HALF = 0.7175;
 
 function makeGravelTexture() {
-  const s = 256;
+  const s = 512;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = s;
   const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(s, s);
-  let seed = 1234567;
+  let seed = 987654321;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let y = 0; y < s; y++) {
-    for (let x = 0; x < s; x++) {
-      const i = (y * s + x) * 4;
-      const base = 84 + (rand() - 0.5) * 24 + Math.sin(x * 0.2) * 3 + Math.cos(y * 0.17) * 4;
-      const pebble = rand() > 0.93 ? 20 : 0;
-      const v = clamp(base + pebble, 42, 156);
-      img.data[i] = v * 1.02;
-      img.data[i + 1] = v * 0.98;
-      img.data[i + 2] = v * 0.9;
-      img.data[i + 3] = 255;
+  ctx.fillStyle = '#34322d';
+  ctx.fillRect(0, 0, s, s);
+  // Large, overlapping ballast stones. Drawing them explicitly, with a
+  // shadow and a lit crown, survives minification much better than per-pixel
+  // white noise and reads as real aggregate under the rails.
+  for (let i = 0; i < 7200; i++) {
+    const x = rand() * s;
+    const y = rand() * s;
+    const r = 0.8 + Math.pow(rand(), 2.1) * 5.4;
+    const hue = 28 + rand() * 18;
+    const sat = 4 + rand() * 8;
+    const light = 23 + rand() * 38;
+    ctx.fillStyle = `hsla(${hue}, ${sat}%, ${light * 0.55}%, 0.95)`;
+    ctx.beginPath();
+    ctx.ellipse(x + r * 0.22, y + r * 0.34, r * 0.92, r * 0.62, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `hsla(${hue}, ${sat}%, ${light + 12}%, 0.96)`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.76, r * 0.48, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    if (rand() > 0.82) {
+      ctx.fillStyle = 'rgba(238,231,211,.24)';
+      ctx.beginPath();
+      ctx.ellipse(x - r * 0.18, y - r * 0.22, r * 0.36, r * 0.16, rand() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
-  ctx.putImageData(img, 0, 0);
+  // Dark crevices between the stones.
+  ctx.globalAlpha = 0.22;
+  ctx.strokeStyle = '#14130f';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 360; i++) {
+    const x = rand() * s, y = rand() * s;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 9 + rand() * 24, y + (rand() - 0.5) * 13);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -53,12 +78,17 @@ function makeGravelTexture() {
 
 function makeMaterials() {
   const gravel = makeGravelTexture();
-  gravel.repeat.set(1.6, 1.6);
+  gravel.repeat.set(1, 1);
   const ballast = new THREE.MeshStandardMaterial({
-    color: '#a9a294',
+    color: '#a8a49a',
     map: gravel,
+    bumpMap: gravel,
+    bumpScale: 0.42,
     roughness: 0.98,
-    metalness: 0
+    metalness: 0,
+    // The long trapezoid strips are built from a four-vertex cross-section;
+    // double-siding keeps the crown visible regardless of the path winding.
+    side: THREE.DoubleSide
   });
   const rail = new THREE.MeshStandardMaterial({
     color: '#b9b8b1',
@@ -152,8 +182,11 @@ function buildBallastGeometry(startZ, endZ, step = STEP) {
   const indices = [];
   const samples = Math.max(2, Math.ceil((endZ - startZ) / step));
   const shouldSkip = (z) => !!bridgeInSpanAt(z, 2);
-  const widthTop = 8.35;
-  const widthBase = 10.1;
+  // A broad, properly ballasted three-track formation. The old 8.35 m
+  // crown left the outer rails sitting on grass; this also gives the railway
+  // the visual weight of real high-speed infrastructure.
+  const widthTop = 12.0;
+  const widthBase = 14.2;
   let runStart = null;
   let length = 0;
 
@@ -164,14 +197,14 @@ function buildBallastGeometry(startZ, endZ, step = STEP) {
       const right = pathRight(z);
       const p = pathPoint(z);
       const env = [
-        { off: -widthBase, y: -0.75, u: 0 },
-        { off: -widthTop, y: -0.34, u: 0.16 },
-        { off: widthTop, y: -0.34, u: 0.84 },
-        { off: widthBase, y: -0.75, u: 1 }
+        { off: -widthBase, y: -0.86, u: 0 },
+        { off: -widthTop, y: -0.25, u: 0.14 },
+        { off: widthTop, y: -0.25, u: 0.86 },
+        { off: widthBase, y: -0.86, u: 1 }
       ];
       for (const e of env) {
         positions.push(p.x + right.x * e.off, p.y + e.y, p.z + right.z * e.off);
-        uvs.push(e.u, (z - startZ) / 8);
+        uvs.push(e.u * 8.0, (z - startZ) / 2.0);
       }
     }
     const base = positions.length / 3 - (steps + 1) * 4;

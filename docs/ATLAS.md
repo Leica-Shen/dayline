@@ -2,6 +2,33 @@
 
 These are in-engine renders of DAYLINE's procedural content, captured from controlled camera positions. They are not concept art or imported assets. All images are covered by the repository's MIT license.
 
+The camera, interior, branch and train studies below were captured for **v1.1.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
+
+## Camera director and interiors
+
+| Chase | Cab |
+| --- | --- |
+| ![The chase camera](images/journey.jpg) | ![The modelled cab](images/cab.jpg) |
+
+| Passenger window | Cinema |
+| --- | --- |
+| ![The passenger window](images/passenger.jpg) | ![The cinematic camera](images/cinema.jpg) |
+
+The six cameras share the same route state. The cab and passenger stages are separate interior scenes, aligned to the selected car and hidden when an exterior view is active. The cinema view applies letterbox bars and suppresses the mission HUD, leaving only the camera dock and top-level escape controls.
+
+## Passing loops and sidings
+
+![A passing loop with a halt platform and catenary](images/branch.jpg)
+
+Three loop tracks are laid in clear gaps between the bridge and station sequence: 白川会让所 (right-hand loop, around 1.3 km), 雾杉侧线 (left-hand siding, around 7.9 km) and 瑠璃湖会让 (right-hand loop, around 10.3 km). Each has an independent ballast prism, rails, sleepers, contact wire, signals, a nameboard and a small timber halt. They are scenic infrastructure; the playable train remains on the A/B/C mainline.
+
+## Train close-up
+
+![A six-car set from the line](images/train-detail.jpg)
+
+The v1.1 stock pass corrected the axle and bogie coordinate frames, turned the wheels back onto the rails, added brake discs, separated the window sheen from the clearcoat, and introduced side panel seams and dark number plates. The leading car gets a dark nose mask and smaller headlight glow so the front reads as a cab rather than a blank shell.
+
+
 ## Ten station architectures
 
 ![Ten station types rendered in the engine](images/atlas-stations.jpg)

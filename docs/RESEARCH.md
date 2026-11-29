@@ -6,7 +6,7 @@ The research window was November 2026. External pages may change; links point to
 
 ## 1. Trains — four countries
 
-The four selectable trains are stylised 5–6 car compositions. Their nose profiles, window bands, waistline colours, roof equipment and pantographs are informed by these families.
+The four selectable trains are stylised six-car compositions. Their nose profiles, window bands, waistline colours, roof equipment and pantographs are informed by these families.
 
 | In-game train | Country | Reference | What was studied |
 | --- | --- | --- | --- |

@@ -39,6 +39,9 @@ import { TrainModel } from './trainModel.js';
 import { TrainPhysics } from './physics.js';
 import { ChaseCamera } from './camera.js';
 import { AudioManager } from './audio.js';
+import { InteriorStage } from './interior.js';
+import { BranchManager, branchAt } from '../world/branch.js';
+import { PostPipeline } from './post.js';
 import { Minimap } from '../ui/minimap.js';
 import {
   stationLetter,
@@ -109,6 +112,9 @@ export class Game {
     this.unbounded = localStorage.getItem('dayline.unbounded') === '1';
     this.selectedTrainId = ui.selectedTrainId || 'cr400af';
     this.selectedTimeId = ui.selectedTimeId || 'dusk';
+    this.cameraMode = 'chase';
+    this.interior = null;
+    this.freeDrag = null;
     this.currentTrain = TRAINS.find((t) => t.id === this.selectedTrainId) || TRAINS[0];
 
     this.keys = { forward: false, back: false, emergency: false };
@@ -123,6 +129,7 @@ export class Game {
     this.unread = 0;
     this.journalSelectedId = null;
     this.seenBridges = new Set();
+    this.seenBranches = new Set();
     this.lastRegionIndex = null;
     this.lastHudUpdate = 0;
     this.lastWorldUpdate = 0;
@@ -144,6 +151,8 @@ export class Game {
       onPause: () => this.openPause(),
       onResume: () => this.resumeFromPause(),
       onToggleSound: () => this.toggleSound(),
+      onCameraCycle: () => this.cycleCamera(),
+      onCameraSelect: (id) => this.setCameraMode(id),
       onLaneSelect: (index) => this.requestLane(index),
       onMapOpen: () => this.openMap(),
       onLayerClose: (id) => this.onLayerClose(id),
@@ -174,6 +183,7 @@ export class Game {
     await nextFrame();
     progress(24, '放置第一段钢轨');
     this.track = new TrackManager(this.scene);
+    this.branches = new BranchManager(this.scene);
     this.bridges = new BridgeManager(this.scene);
     this.stations = new StationManager(this.scene);
     this.audio = new AudioManager();
@@ -195,7 +205,8 @@ export class Game {
       if ((o.isMesh || o.isLine || o.isPoints) && (!o.geometry || !o.material)) broken.push({ name: o.name, type: o.type, geometry: !!o.geometry, material: !!o.material });
     });
     if (broken.length) console.error('[DAYLINE] broken scene objects', broken);
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) this.post.render(0);
+    else this.renderer.render(this.scene, this.camera);
     progress(100, '准备好了');
     this.state = 'menu';
     this.started = false;
@@ -218,13 +229,17 @@ export class Game {
       powerPreference: 'high-performance',
       stencil: false
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+    const compact = window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // ACES gives the scene a photographic shoulder and keeps the warm sun
+    // from clipping the white train body into a flat silhouette.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = TIME_PRESETS[this.selectedTimeId]?.exposure ?? 1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = true;
     this.renderer.info.autoReset = true;
     window.addEventListener('resize', () => this.onResize());
   }
@@ -235,6 +250,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.4, 14000);
     this.camera.position.set(0, 34, -100);
     this.scene.add(this.camera);
+    this.post = new PostPipeline(this.renderer, this.scene, this.camera);
   }
 
   createTrainAndPhysics() {
@@ -243,6 +259,10 @@ export class Game {
     this.physics.setUnlimited(this.unbounded);
     this.train = new TrainModel(config, this.scene);
     this.cameraRig = new ChaseCamera(this.camera, this.train);
+    if (this.interior) this.interior.dispose();
+    this.interior = new InteriorStage(this.scene, this.train);
+    this.interior.setView(null);
+    this.cameraRig.interior = this.interior;
     this.laneIndex = 1;
     this.laneVisualOffset = LANES[1].offset;
     this.setTrainStationary();
@@ -251,6 +271,7 @@ export class Game {
     this.journalOrder = 0;
     this.unread = 0;
     this.seenBridges.clear();
+    this.seenBranches.clear();
     this.lastRegionIndex = null;
     this.addJournal(DEPARTURE_LETTER, false);
     this.nextStationCache = this.getNextStation(true);
@@ -395,12 +416,20 @@ export class Game {
       this.train.dispose();
       this.train = null;
     }
+    if (this.interior) {
+      this.interior.dispose();
+      this.interior = null;
+    }
     this.train = new TrainModel(config, this.scene);
     this.train.updateMenu(1 / 60, this.physics.z, this.laneVisualOffset);
+    this.train.setVisible(true);
     if (this.cameraRig) {
       this.cameraRig.train = this.train;
       this.cameraRig.initialized = false;
     }
+    this.interior = new InteriorStage(this.scene, this.train);
+    this.interior.setView(null);
+    if (this.cameraRig) this.cameraRig.interior = this.interior;
     this.ui.updateSelectedTrainDetails(config);
     if (this.cameraRig) {
       this.updateMenuCamera(0.016, true);
@@ -414,9 +443,11 @@ export class Game {
     this.started = true;
     document.body.dataset.state = 'playing';
     this.ui.beginJourney(this.currentTrain, this.previousStationCache?.name?.zh || '白川', this.nextStationCache?.name?.zh || '青岚');
-    this.audio.start().then(() => this.audio.setMuted(this.audio.muted)).catch(() => {});
+    this.audio.start().then(() => { this.audio.setMuted(this.audio.muted); this.audio.setCameraMode(this.cameraMode); }).catch(() => {});
     this.cameraRig.modeIndex = 0;
+    this.cameraRig.modeCut = false;
     this.cameraRig.startChaseTransition();
+    this.applyCameraMode('chase', true);
     // The menu is staged on the lake viaduct; the actual departure is just
     // beyond the white station platform. The curtain hides the hand-off.
     this.physics.z = TRAIN_START_Z;
@@ -475,6 +506,32 @@ export class Game {
     this.canvas?.addEventListener('dblclick', () => {
       if (this.state === 'playing') this.cycleCamera();
     });
+    this.canvas?.addEventListener('pointerdown', (e) => {
+      if (this.state !== 'playing' || this.ui.isOverlayOpen() || this.cameraRig?.mode.id !== 'free') return;
+      this.freeDrag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      this.canvas.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+    });
+    this.canvas?.addEventListener('pointermove', (e) => {
+      if (!this.freeDrag) return;
+      const dx = e.clientX - this.freeDrag.x;
+      const dy = e.clientY - this.freeDrag.y;
+      this.freeDrag.x = e.clientX;
+      this.freeDrag.y = e.clientY;
+      this.cameraRig?.rotateFree(dx, dy);
+    });
+    const endDrag = (e) => {
+      if (!this.freeDrag) return;
+      try { this.canvas.releasePointerCapture?.(e.pointerId); } catch (_) {}
+      this.freeDrag = null;
+    };
+    this.canvas?.addEventListener('pointerup', endDrag);
+    this.canvas?.addEventListener('pointercancel', endDrag);
+    this.canvas?.addEventListener('wheel', (e) => {
+      if (this.state !== 'playing' || this.ui.isOverlayOpen() || this.cameraRig?.mode.id !== 'free') return;
+      e.preventDefault();
+      this.cameraRig.zoomFree(e.deltaY);
+    }, { passive: false });
   }
 
   handleKeyDown(e) {
@@ -499,7 +556,7 @@ export class Game {
     }
     if (this.state !== 'playing') return;
     if (e.repeat) return;
-    const codes = ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'Space', 'KeyC', 'KeyM', 'KeyL', 'KeyH', 'Escape', 'KeyG'];
+    const codes = ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'Space', 'KeyC', 'KeyM', 'KeyL', 'KeyH', 'Escape', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
     if (!codes.includes(e.code)) return;
     e.preventDefault();
     switch (e.code) {
@@ -525,6 +582,12 @@ export class Game {
       case 'KeyC':
         this.cycleCamera();
         break;
+      case 'Digit1': this.setCameraMode('chase'); break;
+      case 'Digit2': this.setCameraMode('cab'); break;
+      case 'Digit3': this.setCameraMode('passenger'); break;
+      case 'Digit4': this.setCameraMode('lineside'); break;
+      case 'Digit5': this.setCameraMode('cinema'); break;
+      case 'Digit6': this.setCameraMode('free'); break;
       case 'KeyM':
         this.openMap();
         break;
@@ -590,7 +653,26 @@ export class Game {
   cycleCamera() {
     if (!this.cameraRig) return;
     const mode = this.cameraRig.cycle();
-    this.ui.showToast(`视角 · ${mode.name} / ${mode.en}`);
+    this.applyCameraMode(mode.id, false);
+  }
+
+  setCameraMode(id) {
+    if (!this.cameraRig || this.state !== 'playing') return;
+    const mode = this.cameraRig.setMode(id);
+    this.applyCameraMode(mode.id, false);
+  }
+
+  applyCameraMode(id, silent = false) {
+    if (!this.cameraRig) return;
+    this.cameraMode = id;
+    const isInterior = id === 'cab' || id === 'passenger';
+    this.train?.setVisible(!isInterior);
+    this.interior?.setView(isInterior ? id : null);
+    this.ui.setCameraMode(id, this.cameraRig.getModes());
+    this.audio?.setCameraMode?.(id);
+    if (!silent) {
+      this.ui.flashCameraCut();
+    }
   }
 
   requestLane(index) {
@@ -826,6 +908,21 @@ export class Game {
       this.ui.showRadio({ ...radio, duration: 9000 });
     }
 
+    // Passing loops and branch sidings.
+    const branch = branchAt(z);
+    if (branch && !this.seenBranches.has(branch.id)) {
+      this.seenBranches.add(branch.id);
+      const radio = {
+        tag: '侧线',
+        title: `${branch.name} · ${branch.en}`,
+        text: `${branch.side > 0 ? '右' : '左'}侧展开一组会让线，道岔在钢轨上轻轻分开。列车仍沿正线前行，侧线的站台和信号机在后视镜里慢慢退远。`,
+        meta: `BRANCH ${branch.code} · ${branch.en}`,
+        duration: 8500
+      };
+      this.addJournal({ ...radio }, true);
+      this.ui.showRadio(radio);
+    }
+
     // Landscape regions.
     const region = regionAt(z + 120);
     if (region.index !== this.lastRegionIndex) {
@@ -952,6 +1049,7 @@ export class Game {
     }
 
     this.train.update(dt, this.physics, this.laneVisualOffset, this.physics.currentCurve * this.physics.speed * this.physics.speed);
+    this.interior?.update(dt, this.train, this.physics);
     this.cameraRig.update(dt, this.physics, this.laneVisualOffset, clamp(this.physics.speed / 90, 0, 1));
     const focus = this.getFocusForEnvironment();
     this.environment.update(dt, this.camera, focus);
@@ -979,19 +1077,28 @@ export class Game {
     this.lastFrameTime = now;
     const dt = Math.min(rawDt, MAX_FRAME_DT);
     this.elapsed += dt;
+    const overlayOpen = this.state === 'playing' && this.ui.isOverlayOpen();
+    if (overlayOpen) {
+      this.pausedRenderAccum = (this.pausedRenderAccum || 0) + dt;
+      if (this.pausedRenderAccum < 1 / 30) return;
+      this.pausedRenderAccum = 0;
+    }
     if (this.state === 'menu') {
       this.updateMenu(dt);
     } else if (this.state === 'playing') {
       this.updatePlaying(dt);
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.post) this.post.render(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   onResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.renderer?.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+    const compact = window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760;
+    this.renderer?.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1.25 : 1.5));
     this.renderer?.setSize(w, h);
+    if (this.post) this.post.setSize(w, h, this.renderer.getPixelRatio());
     if (this.camera) {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();

@@ -1,21 +1,36 @@
 # DAYLINE · 昼行
 
+`v1.1.0` · six cameras · six-car stock · branch loops
+
 > 一列永不抵达的火车，穿过漫长的白昼。  
 > A quiet railway through the long light.
 
 [![DAYLINE home screen](docs/images/home.jpg)](docs/images/home.jpg)
 
-**DAYLINE（昼行）** is a small, third-person railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models, no external textures, and no runtime network assets. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go and which line to take.
+**DAYLINE（昼行）** is a small railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models and no third-party art assets beyond the bundled OFL display font. Every texture is authored in code or generated locally, and nothing is fetched at runtime. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go, where to look and which line to take.
+
+**v1.1.0** adds a six-camera director, modelled cab and passenger interiors, three scenic passing loops, authored train textures and nameplates, a full HDR post pipeline, and a more layered soundscape.
 
 - **Genre**: endless, contemplative train driving / toy
 - **Stack**: Three.js `0.187`, Vite `7`, vanilla ES modules, procedural Web Audio
-- **View**: third-person chase, cinematic vista and close camera
-- **Route**: analytic, deterministic, infinite; three parallel lines with scheduled crossovers
-- **World**: 10 station architectures, 15 bridge types, 10 biomes, forests, meadows, lakes, rivers, fjords and a far mountain ring
+- **View**: chase, cab, passenger window, lineside, cinema and free orbit
+- **Route**: analytic, deterministic, infinite; three parallel running lines, scheduled crossovers, and three modelled passing loops / sidings
+- **World**: 10 station architectures, 15 bridge types, 10 biomes, forests, meadows, lakes, rivers, fjords, branch loops and a far mountain ring
+- **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop
+- **Stock**: four six-car high-speed sets with spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures
 - **Gift code**: `1232026` — unlocks unbounded speed
 - **Recommended**: a recent desktop Chrome or Safari with WebGL 2
 
 ![A train running through the long light](docs/images/journey.jpg)
+
+## What is new in 1.1
+
+- **A real view director** — `C` cycles through six cameras, `1`–`6` jump directly, and the HUD view dock shows the active framing. Interior views hide the exterior shell and hand the camera to a modelled cab or passenger saloon.
+- **Cinema and free cameras** — anamorphic-style letterbox bars, a cut flash between setups, and a free orbit camera with drag and wheel controls.
+- **Branch infrastructure** — three passing loops with their own ballast, rails, sleepers, catenary, halt platforms, lamps and signals. They sit in clear land between the mainline bridges and stations and are visible throughout a run.
+- **Train close-up pass** — corrected axle/bogie alignment, new wheels and brake discs, a dark nose mask, window sheen, body panel seams, number plates and stronger ballast aggregate.
+- **Light and image** — EffectComposer, UnrealBloom, SMAA and a custom filmic grade, with a lower, warmer dusk key light and a darker, more atmospheric far range.
+- **Sound** — convolution reverb, rail-joint clacks tied to distance, traction-inverter harmonics, brake squeal, and a cabin/exterior space filter that follows the camera.
 
 ## Run it locally
 
@@ -45,7 +60,9 @@ The repository is also intended to run without a backend. Progress is kept in `l
 | `Space` | Emergency brake |
 | `A` / `←` | Request the left line at the next crossover |
 | `D` / `→` | Request the right line at the next crossover |
-| `C` | Change camera: chase / vista / close |
+| `C` | Cycle camera: chase → cab → passenger → lineside → cinema → free |
+| `1`–`6` | Jump directly to a camera |
+| drag / wheel | Orbit / zoom in the free camera |
 | `M` | Open the line map |
 | `L` | Open the travel journal |
 | `H` | Sound the horn |
@@ -81,8 +98,37 @@ The world around the line is streamed in chunks. A far ring of folded, haze-tint
 - **Fields**: patchwork colours, hedgerows and farm tracks woven into the meadow biome.
 - **Vegetation**: instanced conifers, broadleaf trees, birches, grass, flowers and rocks; density and species mix follow biome, slope and moisture.
 - **Water**: lake, river and fjord surfaces with a small custom shader for depth tint, fresnel and sun glitter.
-- **Sky**: a custom gradient and procedural cloud layer, sun glow, PMREM environment lighting, aerial perspective and time-of-day transitions.
+- **Sky**: a custom dusk gradient with an authored cloud texture, a restrained sun glow, PMREM environment lighting, aerial perspective and time-of-day transitions.
 - **Light**: a low, warm sun, soft shadow map, ACES tone mapping, local fog and cool shadow fill. The three presets are **晨光 / 正午 / 暮色**.
+
+### Camera director
+
+![The cab view](docs/images/cab.jpg)
+
+The game has six views, all built from the same deterministic route and train state:
+
+| # | View | Character |
+| --- | --- | --- |
+| 1 | 追车 / CHASE | the original third-person framing, with speed-dependent pull-back and a softened hand-held drift |
+| 2 | 驾驶室 / CAB | eye-level in the leading car, looking through the windscreen; the exterior shell is swapped for a furnished cab with a live speed display |
+| 3 | 车窗 / WINDOW | seated in the second car, looking diagonally across the window frame and the passing landscape |
+| 4 | 线旁 / LINESIDE | a fixed trackside camera that cuts to a new anchor ahead of the train, preferring the next bridge if one is close |
+| 5 | 电影 / CINEMA | a long, low side-on composition with HUD letterboxing and no game clutter |
+| 6 | 自由 / FREE | a damped orbit camera; drag to look, use the wheel to change distance |
+
+The view dock keeps the six setups one click away. Interior and cinematic views hide the mission HUD; the top camera, mute and pause controls remain available. The passenger view is deliberately a *window* view rather than a cockpit: a seat back, tray, reading light and window frame remain in the foreground.
+
+| Passenger window | Cinema |
+| --- | --- |
+| ![Passenger window view](docs/images/passenger.jpg) | ![Cinema view](docs/images/cinema.jpg) |
+
+### Passing loops and sidings
+
+![A passing loop with a halt platform and catenary](docs/images/branch.jpg)
+
+Three full loop tracks — 白川会让所, 雾杉侧线 and 瑠璃湖会让 — diverge from the running lines for roughly 650–800 m. Each has its own ballast formation, rails and sleepers, a small timber halt, a lamp, a nameboard, signals and a simplified catenary run. They are placed in terrain gaps selected against the bridge and station sequence, so they never float over a river or cut a platform.
+
+The loops are part of the scenic infrastructure, not a second playable route: lane changes remain scheduled movements between the three main running lines. The free, lineside and cinema cameras are the best way to inspect the junctions and halt platforms.
 
 ### Stations
 
@@ -125,18 +171,22 @@ Fifteen bridge builders cover plate girders, Warren and Pratt trusses, stone and
 
 ### Trains
 
-Four stylised, procedurally modelled high-speed trains can be selected on the title screen:
+![A six-car set seen from the line](docs/images/train-detail.jpg)
+
+Four procedurally modelled high-speed train sets can be selected on the title screen. Each set is now a six-car formation with separately spinning axle assemblies:
 
 - **复兴号 CR400AF** — China / white body, red-and-gold waistline
 - **希望号 N700S** — Japan / long aerodynamic nose, blue stripe
 - **城际快车 ICE 3** — Germany / white body, red band
 - **东岸风 Class 800** — United Kingdom / white body, dark blue doors and yellow front
 
-They differ in mass, power, drag area, design speed and nose profile. Changing the train also changes the physics, not only the livery. The train geometry (body shells, nose, windows, doors, bogies, pantograph) is built from primitives and custom vertices at runtime.
+They differ in mass, power, drag area, design speed and nose profile. Changing the train also changes the physics, not only the livery. The train geometry (body shells, nose, continuous window band, doors, bogies, wheels, disc brakes, roof equipment, pantograph, gangways and interior stage) is built from primitives and custom vertices at runtime. The body uses generated paint, panel-seam and roughness maps; the nameplate is a generated texture.
+
+Two views use a separately modelled interior: a dark cab with a glazed windscreen, console, live speed screen, wipers and task lights; and a passenger saloon with seats, tray tables, reading lights and a large side window. The camera is placed inside the car, and the exterior train is hidden only while that view is active.
 
 ### Sound
 
-All audio is synthesised with the Web Audio API: a low wind bed, rail rumble that follows speed, motor whine, an ambient pad, horn, station chime, switch clunk and UI clicks. There are no audio files. Audio starts after the first user gesture and can be muted; the preference is persisted.
+All audio is synthesised with the Web Audio API: a low wind bed, rail rumble and rail-joint clacks that follow distance travelled, traction-inverter whine, an ambient pad, horn, station chime, switch clunk and UI clicks. A small convolution reverb and a master compressor glue the layers together; the cab and passenger views apply a darker space filter and more reverb. There are no audio files. Audio starts after the first user gesture and can be muted; the preference is persisted.
 
 ## Physics model
 
@@ -160,6 +210,7 @@ The HUD exposes speed, target limit, throttle and brake percentages, and the cur
 - A hand-drawn-feeling local map in the top-right corner and a full line map with stations, water, bridges and contour texture.
 - Radio-style dispatches for bridges, regions and departures.
 - A travel journal that collects station letters and line notes; unread letters leave a small mark.
+- A six-view camera dock with direct selection, a cut flash between setups, cinema letterboxing and immersive HUD hiding for interior and cinematic views.
 - Pause, gift-code and about panels, plus a full mobile layout with touch controls.
 
 The interface is deliberately quiet: warm paper, ink green, a signal orange accent, generous whitespace, and an editorial serif for display. The fonts are bundled locally (Instrument Serif, OFL). No icon fonts or CDNs are used.
@@ -173,13 +224,17 @@ src/world/path.js           analytic infinite route, stations, bridges, switches
 src/world/terrain.js        streamed terrain chunks, biomes, water carving, far ring
 src/world/vegetation.js     instanced trees, grass, flowers and rocks
 src/world/track.js          three running lines, ballast, catenary, crossovers
+src/world/branch.js         passing loops, halt platforms, signals and catenary
 src/world/station.js        10 procedural station architectures
 src/world/bridge.js         15 procedural bridge architectures
 src/world/environment.js    sky, sun, fog, water shader, clouds, lighting presets
-src/game/trainModel.js      four procedural train models
+src/game/trainModel.js      four six-car procedural train models
+src/game/trainTextures.js   generated train paint, roughness and nameplate textures
+src/game/interior.js        cab and passenger interior stages
+src/game/post.js            HDR composer, bloom, SMAA and filmic grade
 src/game/physics.js         longitudinal train dynamics
-src/game/camera.js          chase / vista / close cameras
-src/game/audio.js           procedural Web Audio soundscape
+src/game/camera.js          six-camera director and transitions
+src/game/audio.js           layered procedural Web Audio soundscape
 src/game/game.js            boot, world streaming, journey state, input, gifts
 src/ui/ui.js                title, HUD, drawers, modals, journal, touch UI
 src/ui/minimap.js           local and expanded maps
@@ -187,6 +242,10 @@ src/styles.css              the complete visual system and responsive layout
 scripts/test-physics.mjs    deterministic physics smoke test
 docs/                       research, atlases and screenshots
 ```
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the v1.1.0 notes and the list of systems touched.
 
 ## Research and references
 
@@ -201,8 +260,8 @@ A few works were particularly useful as product and technology references:
 
 ## Notes and limits
 
-- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations.
-- Only longitudinal dynamics are simulated. The train does not derail, and switches are scheduled by interlocking rather than free steering.
+- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.1 light/material pass adds HDR post-processing, generated surface maps and denser foliage cards, but the result is still an authored game world rather than a survey-grade model.
+- Only longitudinal dynamics are simulated. The train does not derail, and mainline switches are scheduled by interlocking rather than free steering. The three passing loops/sidings are modelled scenery; the playable train stays on the A/B/C running lines.
 - The world is deterministic within a session. The seed is fixed so that a given journey has a repeatable landscape; progress and unlocks are stored in `localStorage`.
 - The title and in-game train names/liveries are used descriptively. All third-party marks remain with their owners. This project is not affiliated with any railway operator.
 

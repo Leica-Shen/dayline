@@ -41,24 +41,24 @@ const tmpA = new THREE.Color();
 const tmpB = new THREE.Color();
 
 const PALETTE = {
-  meadow: new THREE.Color('#7d8d5f'),
-  meadowDry: new THREE.Color('#a99a6a'),
-  meadowFresh: new THREE.Color('#6b8658'),
-  forest: new THREE.Color('#51684f'),
-  forestDark: new THREE.Color('#3e5647'),
-  autumn: new THREE.Color('#9a7147'),
-  autumnRed: new THREE.Color('#94553a'),
-  wetland: new THREE.Color('#7a805e'),
-  alpine: new THREE.Color('#77796b'),
-  alpineMoss: new THREE.Color('#6e7a5d'),
-  rock: new THREE.Color('#6f7068'),
-  rockLight: new THREE.Color('#858176'),
-  rockDark: new THREE.Color('#51534d'),
-  snow: new THREE.Color('#d8d6cd'),
-  sand: new THREE.Color('#b6a37c'),
-  mud: new THREE.Color('#8c8168'),
-  gravel: new THREE.Color('#8a8374'),
-  far: new THREE.Color('#75857d')
+  meadow: new THREE.Color('#65794d'),
+  meadowDry: new THREE.Color('#9a8c62'),
+  meadowFresh: new THREE.Color('#526c45'),
+  forest: new THREE.Color('#3f5741'),
+  forestDark: new THREE.Color('#2e4537'),
+  autumn: new THREE.Color('#8a6342'),
+  autumnRed: new THREE.Color('#824a36'),
+  wetland: new THREE.Color('#657255'),
+  alpine: new THREE.Color('#666b5e'),
+  alpineMoss: new THREE.Color('#5c6c50'),
+  rock: new THREE.Color('#5d6058'),
+  rockLight: new THREE.Color('#77776a'),
+  rockDark: new THREE.Color('#41443f'),
+  snow: new THREE.Color('#d8d6cc'),
+  sand: new THREE.Color('#a99672'),
+  mud: new THREE.Color('#7e735b'),
+  gravel: new THREE.Color('#7f7a6d'),
+  far: new THREE.Color('#71837c')
 };
 
 function getBridgeRange(z) {
@@ -327,21 +327,21 @@ function colorForTerrain(x, z, h, slope, waterInfo, out) {
     const fv = v - cv * fh;
     const hsh = hash2(cu, cv, WORLD_SEED + 701);
     const fieldColors = [
-      new THREE.Color('#b39d65'),
-      new THREE.Color('#87925b'),
-      new THREE.Color('#6f8154'),
-      new THREE.Color('#9a845d'),
-      new THREE.Color('#a9a06e')
+      new THREE.Color('#8d9560'),
+      new THREE.Color('#6d8553'),
+      new THREE.Color('#5b764b'),
+      new THREE.Color('#8d7a53'),
+      new THREE.Color('#9a9565')
     ];
     const crop = fieldColors[Math.floor(hsh * fieldColors.length) % fieldColors.length];
     // Crop rows run in the local u direction.
-    const rows = Math.sin(fv * 0.7 + hsh * 8) * 0.018;
+    const rows = Math.sin(fv * 0.72 + hsh * 8) * 0.035;
     crop.multiplyScalar(0.92 + rows + (hsh - 0.5) * 0.08);
     const border = Math.min(fu, fw - fu, fv, fh - fv);
     const hedge = 1 - smoothstep(1.2, 6.5, border);
     const blend = fieldMask * slopeOK * 0.7;
     out.lerp(crop, blend);
-    out.lerp(PALETTE.forest, hedge * 0.12);
+    out.lerp(PALETTE.forest, hedge * 0.24);
   }
 
   // Fine tonal drift.
@@ -350,7 +350,7 @@ function colorForTerrain(x, z, h, slope, waterInfo, out) {
 
   // Slope and altitude reveal stone.
   const rockBySlope = smoothstep(0.26, 0.62, slope);
-  const rockByHeight = smoothstep(107, 160, h - 18);
+  const rockByHeight = smoothstep(145, 235, h - 18);
   const rock = clamp(Math.max(rockBySlope, rockByHeight * 0.8), 0, 1);
   if (rock > 0.02) {
     tmpA.copy(PALETTE.rock).lerp(PALETTE.rockLight, smoothstep(0.35, 0.9, slope) * 0.6);
@@ -360,9 +360,9 @@ function colorForTerrain(x, z, h, slope, waterInfo, out) {
 
   // Distant snowfields. The line stays below this elevation, so the snow
   // becomes a quiet horizon marker rather than a playable surface.
-  const snowLine = biome === 'alpine' ? 178 : 228;
-  const snow = smoothstep(snowLine, snowLine + 30, h + patch * 8) * (1 - smoothstep(0.64, 0.98, slope));
-  if (snow > 0.01) out.lerp(PALETTE.snow, snow * 0.76);
+  const snowLine = biome === 'alpine' ? 365 : 470;
+  const snow = smoothstep(snowLine, snowLine + 42, h + patch * 8) * (1 - smoothstep(0.64, 0.98, slope));
+  if (snow > 0.01) out.lerp(PALETTE.snow, snow * 0.48);
 
   // Shoreline: wet stone, sand, and reed-coloured margins.
   if (waterInfo && waterInfo.strength > 0.02) {
@@ -407,7 +407,7 @@ function makeGroundTextures() {
       const n2 = fbm2(x * 0.23, y * 0.23, 2, 431) * 0.5 + 0.5;
       const grain = (rnd() - 0.5) * 0.08;
       const blade = Math.max(0, Math.sin(x * 1.8 + n1 * 8.0) - 0.86) * 0.28;
-      const v = clamp(0.755 + n1 * 0.14 + n2 * 0.075 + grain + blade, 0.62, 0.98);
+      const v = clamp(0.68 + n1 * 0.15 + n2 * 0.08 + grain + blade, 0.53, 0.94);
       cimg.data[i] = Math.round(v * 252);
       cimg.data[i + 1] = Math.round(v * 255);
       cimg.data[i + 2] = Math.round(v * 238);
@@ -439,7 +439,7 @@ export function getTerrainMaterial() {
     vertexColors: true,
     map: groundAssets.map,
     bumpMap: groundAssets.bump,
-    bumpScale: 0.32,
+    bumpScale: 0.5,
     roughness: 0.96,
     metalness: 0.0
   });
@@ -452,6 +452,7 @@ export function getFarTerrainMaterial(fogColor = '#c8d1c9') {
     vertexColors: true,
     roughness: 1,
     metalness: 0,
+    flatShading: false,
     fog: true
   });
 }
@@ -650,8 +651,8 @@ export class TerrainManager {
   buildFarRing(cx, cz) {
     const angles = 160;
     const radial = 72;
-    const inner = 650;
-    const outer = 7600;
+    const inner = 1050;
+    const outer = 8600;
     const positions = new Float32Array(angles * radial * 3);
     const colors = new Float32Array(angles * radial * 3);
     const heights = new Float32Array(angles * radial);
@@ -698,7 +699,7 @@ export class TerrainManager {
         const x = cx + Math.cos(angle) * radius;
         const z = cz + Math.sin(angle) * radius;
         colorForTerrain(x, z, heights[idx], slope, null, color);
-        const haze = smoothstep(1200, 6800, radius) * 0.3;
+        const haze = smoothstep(900, 6200, radius) * 0.55;
         tmpA.copy(PALETTE.far);
         color.lerp(tmpA, haze);
         // A touch of cool shade on the shadow side of each fold.

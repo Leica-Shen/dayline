@@ -19,7 +19,7 @@ import { waterAndShoreAt, terrainHeight, bridgeInSpanAt } from './terrain.js';
 
 const TREE_TYPES = ['conifer', 'broadleaf', 'birch'];
 const MAX_TREES = 10000;
-const MAX_GRASS = 16000;
+const MAX_GRASS = 24000;
 const MAX_ROCKS = 2200;
 const MAX_FLOWERS = 4500;
 
@@ -55,47 +55,142 @@ function transformed(geo, scale, position, rotation = [0, 0, 0]) {
   return geo;
 }
 
-function coniferGeometry() {
-  const parts = [];
-  parts.push(paintGeometry(transformed(new THREE.CylinderGeometry(0.11, 0.2, 3.6, 6), [1, 1, 1], [0, 1.8, 0]), '#4c3c2d'));
-  const layers = [
-    { y: 4.4, r: 2.2, h: 4.0, color: '#3e5947' },
-    { y: 6.5, r: 1.65, h: 3.2, color: '#49634d' },
-    { y: 8.2, r: 1.05, h: 2.7, color: '#567052' }
-  ];
-  for (const l of layers) {
-    parts.push(paintGeometry(transformed(new THREE.ConeGeometry(l.r, l.h, 7, 1), [1, 1, 1], [0, l.y, 0], [0, l.y * 0.7, 0]), l.color));
+function makeTreeTexture(type) {
+  const w = 256, h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  const rnd = mulberry32(type === 'conifer' ? 8811 : type === 'birch' ? 6822 : 4197);
+  const cx = w * 0.50;
+  const baseY = h - 8;
+  const trunkTop = type === 'conifer' ? h * 0.18 : h * 0.38;
+  const trunkW = type === 'conifer' ? 11 : type === 'birch' ? 6 : 12;
+  const trunkColor = type === 'birch' ? '#d7d3c6' : type === 'conifer' ? '#493b2d' : '#56432f';
+  ctx.strokeStyle = trunkColor;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = trunkW;
+  ctx.beginPath();
+  ctx.moveTo(cx, baseY);
+  ctx.quadraticCurveTo(cx + (rnd() - 0.5) * 16, h * 0.7, cx + (rnd() - 0.5) * 25, trunkTop);
+  ctx.stroke();
+  if (type === 'birch') {
+    ctx.strokeStyle = 'rgba(60,57,52,.55)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 18; i++) {
+      const y = baseY - rnd() * (baseY - trunkTop);
+      const ww = 4 + rnd() * 9;
+      ctx.beginPath();
+      ctx.moveTo(cx - ww * 0.5, y);
+      ctx.lineTo(cx + ww * 0.5, y + (rnd() - 0.5) * 3);
+      ctx.stroke();
+    }
   }
-  return mergeGeometries(parts, false);
+  // Branches.
+  ctx.strokeStyle = trunkColor;
+  ctx.lineCap = 'round';
+  const branches = type === 'conifer' ? 18 : type === 'birch' ? 10 : 14;
+  for (let i = 0; i < branches; i++) {
+    const t = 0.2 + rnd() * 0.65;
+    const y = baseY - (baseY - trunkTop) * t;
+    const dir = rnd() > 0.5 ? 1 : -1;
+    const len = (type === 'conifer' ? 45 + rnd() * 80 : 25 + rnd() * 70) * (1 - t * 0.2);
+    ctx.lineWidth = type === 'conifer' ? 3 : 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, y);
+    ctx.quadraticCurveTo(cx + dir * len * 0.4, y - 10, cx + dir * len, y - 15 - rnd() * 28);
+    ctx.stroke();
+  }
+
+  // Leaf clusters. Repeated translucent ellipses with lit tops and shaded
+  // undersides read as a full canopy at gameplay distances while retaining
+  // broken, organic edges for close shots.
+  const palette = type === 'conifer'
+    ? ['#2f4c3b', '#3a5a44', '#496b4e', '#587b56']
+    : type === 'birch'
+      ? ['#7e905c', '#899a64', '#9aaa6c', '#6f8558']
+      : ['#3f5c43', '#4d6b4a', '#5d7b52', '#708c5b'];
+  const centerY = type === 'conifer' ? h * 0.48 : h * 0.48;
+  const spreadX = type === 'conifer' ? 82 : 104;
+  const spreadY = type === 'conifer' ? 195 : 110;
+  const clusters = type === 'conifer' ? 110 : 130;
+  for (let i = 0; i < clusters; i++) {
+    const a = Math.PI * 2 * rnd();
+    const rr = Math.sqrt(rnd());
+    let px = cx + Math.cos(a) * rr * spreadX;
+    let py = centerY + Math.sin(a) * rr * spreadY;
+    if (type === 'conifer') {
+      const t = rnd();
+      py = h * 0.18 + t * h * 0.58;
+      const width = (1 - t) * 95 + 10;
+      px = cx + (rnd() - 0.5) * width * 2;
+    }
+    const radius = type === 'conifer' ? 7 + rnd() * 24 : 9 + rnd() * 30;
+    const color = palette[Math.floor(rnd() * palette.length)];
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.55 + rnd() * 0.4;
+    ctx.beginPath();
+    ctx.ellipse(px, py, radius * (0.75 + rnd() * 0.6), radius * (0.55 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    // A small lit cap.
+    if (rnd() > 0.42) {
+      ctx.fillStyle = type === 'birch' ? 'rgba(190,198,140,.28)' : 'rgba(150,176,116,.22)';
+      ctx.beginPath();
+      ctx.ellipse(px - radius * 0.18, py - radius * 0.22, radius * 0.55, radius * 0.25, rnd() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // A few sky holes near the silhouette edge keep the card from reading as a
+  // solid umbrella.
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 24; i++) {
+    const px = rnd() * w;
+    const py = h * 0.18 + rnd() * h * 0.55;
+    ctx.beginPath();
+    ctx.ellipse(px, py, 4 + rnd() * 16, 3 + rnd() * 13, rnd() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
-function broadleafGeometry() {
+function whiteColors(geo) {
+  const count = geo.attributes.position.count;
+  const colors = new Float32Array(count * 3).fill(1);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
+function treeCardGeometry(width, height, planes = 3) {
   const parts = [];
-  parts.push(paintGeometry(transformed(new THREE.CylinderGeometry(0.13, 0.28, 4.4, 6), [1, 1, 1], [0, 2.2, 0]), '#574334'));
-  parts.push(paintGeometry(transformed(new THREE.CylinderGeometry(0.08, 0.14, 2.2, 5), [1, 1, 1], [0.8, 4.4, 0.3], [0, 0, -0.48]), '#574334'));
-  parts.push(paintGeometry(transformed(new THREE.IcosahedronGeometry(2.15, 1), [1.2, 0.85, 1.05], [0, 5.75, 0]), '#607b51'));
-  parts.push(paintGeometry(transformed(new THREE.IcosahedronGeometry(1.65, 1), [1.0, 0.8, 1.0], [-1.4, 5.2, 0.4]), '#6f865a'));
-  parts.push(paintGeometry(transformed(new THREE.IcosahedronGeometry(1.35, 1), [1.0, 0.78, 1.0], [1.3, 6.5, -0.3]), '#4f6c4c'));
-  return mergeGeometries(parts, false);
+  for (let i = 0; i < planes; i++) {
+    const p = new THREE.PlaneGeometry(width, height);
+    p.translate(0, height / 2, 0);
+    p.rotateY((i / planes) * Math.PI);
+    parts.push(p);
+  }
+  const geo = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return whiteColors(geo);
 }
 
-function birchGeometry() {
-  const parts = [];
-  parts.push(paintGeometry(transformed(new THREE.CylinderGeometry(0.08, 0.13, 5.8, 5), [1, 1, 1], [0, 2.9, 0]), '#a8a395'));
-  parts.push(paintGeometry(transformed(new THREE.IcosahedronGeometry(1.55, 1), [1.15, 1.1, 0.9], [0.1, 6.2, 0.1]), '#9b9e5f'));
-  parts.push(paintGeometry(transformed(new THREE.IcosahedronGeometry(1.1, 1), [1.0, 1.0, 1.0], [-1.1, 5.9, 0.2]), '#b0aa6b'));
-  parts.push(paintGeometry(transformed(new THREE.IcosahedronGeometry(0.95, 1), [1.0, 1.0, 1.0], [1.0, 7.0, 0.0]), '#8a985f'));
-  return mergeGeometries(parts, false);
-}
-
-function treeMaterial() {
+function treeMaterial(texture) {
   const mat = new THREE.MeshStandardMaterial({
+    map: texture,
+    alphaTest: 0.33,
+    transparent: false,
+    side: THREE.DoubleSide,
     vertexColors: true,
     roughness: 0.96,
     metalness: 0,
-    flatShading: true
+    depthWrite: true
   });
-  mat.envMapIntensity = 0.2;
+  mat.envMapIntensity = 0.22;
   return mat;
 }
 
@@ -273,12 +368,12 @@ export class ScatterManager {
     this.flowerMaterial = windGrassMaterial(makeFlowerTexture());
     this.treeMeshes = {};
     this.treeGeometries = {
-      conifer: coniferGeometry(),
-      broadleaf: broadleafGeometry(),
-      birch: birchGeometry()
+      conifer: treeCardGeometry(5.8, 11.2, 3),
+      broadleaf: treeCardGeometry(7.6, 9.8, 3),
+      birch: treeCardGeometry(5.3, 9.4, 3)
     };
-    const tMat = treeMaterial();
     for (const type of TREE_TYPES) {
+      const tMat = treeMaterial(makeTreeTexture(type));
       const mesh = new THREE.InstancedMesh(this.treeGeometries[type], tMat, MAX_TREES);
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -344,8 +439,8 @@ export class ScatterManager {
     const size = 220;
     const originX = chunk.originX;
     const originZ = chunk.originZ;
-    const treeCount = Math.floor(115 + density * 195);
-    const grassCount = Math.floor(260 + density * 280);
+    const treeCount = Math.floor(170 + density * 260);
+    const grassCount = Math.floor(420 + density * 420);
     const flowerChance = biome === 'meadow' || biome === 'autumn' ? 55 : 12;
     const rockCount = 4 + Math.floor(density * 10);
 
@@ -359,7 +454,7 @@ export class ScatterManager {
       if (rnd() > accept) continue;
       const type = chooseTreeType(biome, rnd());
       const scale = type === 'birch' ? 0.7 + rnd() * 0.38 : 0.68 + rnd() * 0.55;
-      const tint = new THREE.Color().setHSL(0.23 + (rnd() - 0.5) * 0.05, 0.12 + rnd() * 0.15, 0.54 + rnd() * 0.12);
+      const tint = new THREE.Color().setHSL(0.23 + (rnd() - 0.5) * 0.04, 0.03 + rnd() * 0.06, 0.82 + rnd() * 0.13);
       trees.push({ type, x, y: h - 0.15, z, scale, rotation: rnd() * Math.PI * 2, tint });
     }
 
