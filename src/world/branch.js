@@ -28,6 +28,25 @@ export function branchAt(z) {
 export function branchStart(b) { return b.centerZ - b.half; }
 export function branchEnd(b) { return b.centerZ + b.half; }
 
+/** Which of the three running lines peels off into this loop. */
+export function branchLaneIndex(b) {
+  return b.side > 0 ? 2 : 0;
+}
+
+export function nextBranchAhead(z, within = 1200) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const b of BRANCHES) {
+    const start = branchStart(b);
+    const distance = start - z;
+    if (distance > -20 && distance < within && distance < bestDistance) {
+      best = b;
+      bestDistance = distance;
+    }
+  }
+  return best ? { branch: best, distance: Math.max(0, bestDistance) } : null;
+}
+
 export function branchOffset(b, z) {
   const start = branchStart(b);
   const end = branchEnd(b);
@@ -38,6 +57,43 @@ export function branchOffset(b, z) {
   const base = b.side * 4.55;
   const peak = b.side * 30;
   return base + amount * (peak - base);
+}
+
+function makeBoardTexture(title, subtitle, accent = '#e8dfcd') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 144;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(13,21,18,.94)';
+  ctx.fillRect(0, 0, 512, 144);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(8, 8, 496, 128);
+  ctx.fillStyle = accent;
+  ctx.fillRect(8, 8, 7, 128);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f4efe2';
+  ctx.font = '600 44px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText(title, 34, 62);
+  ctx.fillStyle = 'rgba(239,234,220,.6)';
+  ctx.font = '500 18px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillText(subtitle, 35, 107);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeBoardSprite(title, subtitle, width = 3.4, height = 0.95, accent = '#d8b17b') {
+  const material = new THREE.SpriteMaterial({
+    map: makeBoardTexture(title, subtitle, accent),
+    transparent: true,
+    depthWrite: false
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(width, height, 1);
+  return sprite;
 }
 
 function tubeAlong(points, radius, material) {
@@ -201,9 +257,43 @@ export class BranchManager {
     const sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.52, 0.08), this.sign);
     sign.position.set(-1.55, 2.02, -0.2);
     halt.add(sign);
+    const nameBoard = makeBoardSprite(b.name, `${b.en}  /  ${b.code}`, 3.5, 0.98, '#d8b17b');
+    nameBoard.position.set(0, 2.55, 4.2);
+    halt.add(nameBoard);
     halt.add(shelter);
     halt.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     group.add(halt);
+
+    // Turnout machinery and a 160 km/h side-line board at each throat.
+    for (const throatZ of [start + 18, end - 22]) {
+      const c = lanePosition(throatZ, branchOffset(b, throatZ), 0);
+      const r = pathRight(throatZ);
+      const yaw = pathYaw(throatZ);
+      const sideX = c.x + r.x * b.side * 3.9;
+      const sideZ = c.z + r.z * b.side * 3.9;
+      const machine = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.30, 1.0), this.metal);
+      machine.position.set(sideX, c.y + 0.36, sideZ);
+      machine.rotation.y = yaw;
+      group.add(machine);
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.78, 6), this.metal);
+      stand.position.set(sideX, c.y + 0.88, sideZ);
+      group.add(stand);
+      const target = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.035, 12), this.signalGreen);
+      target.rotation.x = Math.PI / 2;
+      target.position.set(sideX, c.y + 1.16, sideZ);
+      group.add(target);
+      const board = makeBoardSprite('160', 'SIDE LINE  /  会让线', 1.55, 0.52, '#d8b17b');
+      board.position.set(sideX - r.x * b.side * 1.1, c.y + 2.55, sideZ - r.z * b.side * 1.1);
+      group.add(board);
+    }
+    // A dark turnout plate at the leaving and rejoining throats.
+    for (const throatZ of [start + 4, end - 4]) {
+      const c = lanePosition(throatZ, branchOffset(b, throatZ), 0);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.035, 2.7), this.metal);
+      plate.position.set(c.x, c.y + 0.045, c.z);
+      plate.rotation.y = pathYaw(throatZ);
+      group.add(plate);
+    }
 
     // End signals at both throats of the loop.
     for (const z of [start + 24, end - 24]) {

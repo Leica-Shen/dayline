@@ -1,6 +1,6 @@
 # DAYLINE · 昼行
 
-`v1.1.0` · six cameras · six-car stock · branch loops
+`v1.2.0` · six cameras · six-car stock · drivable loops
 
 > 一列永不抵达的火车，穿过漫长的白昼。  
 > A quiet railway through the long light.
@@ -9,12 +9,12 @@
 
 **DAYLINE（昼行）** is a small railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models and no third-party art assets beyond the bundled OFL display font. Every texture is authored in code or generated locally, and nothing is fetched at runtime. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go, where to look and which line to take.
 
-**v1.1.0** adds a six-camera director, modelled cab and passenger interiors, three scenic passing loops, authored train textures and nameplates, a full HDR post pipeline, and a more layered soundscape.
+**v1.2.0** makes the passing loops drivable, adding lane-routed branch running, a 160 km/h side-line governor, warning and lockout logic, generated board/signal details, and a branch routing smoke test. It builds on v1.1's six-camera director, cab and passenger interiors, train texture pass, HDR post pipeline and layered soundscape.
 
 - **Genre**: endless, contemplative train driving / toy
 - **Stack**: Three.js `0.187`, Vite `7`, vanilla ES modules, procedural Web Audio
 - **View**: chase, cab, passenger window, lineside, cinema and free orbit
-- **Route**: analytic, deterministic, infinite; three parallel running lines, scheduled crossovers, and three modelled passing loops / sidings
+- **Route**: analytic, deterministic, infinite; three parallel running lines, scheduled crossovers, and three **drivable** passing loops / sidings
 - **World**: 10 station architectures, 15 bridge types, 10 biomes, forests, meadows, lakes, rivers, fjords, branch loops and a far mountain ring
 - **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop
 - **Stock**: four six-car high-speed sets with spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures
@@ -23,14 +23,14 @@
 
 ![A train running through the long light](docs/images/journey.jpg)
 
-## What is new in 1.1
+## What is new in 1.2
 
-- **A real view director** — `C` cycles through six cameras, `1`–`6` jump directly, and the HUD view dock shows the active framing. Interior views hide the exterior shell and hand the camera to a modelled cab or passenger saloon.
-- **Cinema and free cameras** — anamorphic-style letterbox bars, a cut flash between setups, and a free orbit camera with drag and wheel controls.
-- **Branch infrastructure** — three passing loops with their own ballast, rails, sleepers, catenary, halt platforms, lamps and signals. They sit in clear land between the mainline bridges and stations and are visible throughout a run.
-- **Train close-up pass** — corrected axle/bogie alignment, new wheels and brake discs, a dark nose mask, window sheen, body panel seams, number plates and stronger ballast aggregate.
-- **Light and image** — EffectComposer, UnrealBloom, SMAA and a custom filmic grade, with a lower, warmer dusk key light and a darker, more atmospheric far range.
-- **Sound** — convolution reverb, rail-joint clacks tied to distance, traction-inverter harmonics, brake squeal, and a cabin/exterior space filter that follows the camera.
+- **Drivable passing loops** — the right-hand loops are taken by the **C** line and the left-hand siding by the **A** line; the **B** line remains the mainline. The train's lead car and every following car sample the loop offset, so the whole set follows the curved turnout rather than sliding sideways.
+- **Branch operations** — approaching a loop the HUD shows the distance and the lane needed; entering locks lane changes, sets a **160 km/h** side-line governor and updates the limit pill. The radio dispatch reports whether this service took the loop or passed on the mainline.
+- **Branch detail** — generated 160 km/h boards, switch stands, point targets, turnout plates, halt nameboards, signals and a dedicated branch test.
+- **View director** — six cameras, a HUD view dock, direct `1`–`6` selection and a free orbit camera.
+- **Interiors and stock** — modelled cab/passenger views, corrected axle/bogie frames, new wheels and discs, nose mask, window sheen and number plates.
+- **Image and sound** — HDR composer with bloom/SMAA/filmic grade, a lower dusk key, generated foliage cards, branch-aware cameras, convolution reverb, rail-joint clacks and cabin acoustics.
 
 ## Run it locally
 
@@ -70,7 +70,7 @@ The repository is also intended to run without a backend. Progress is kept in `l
 | `Esc` | Pause / close the top panel |
 | `Enter` | Begin the journey from the title screen |
 
-On a phone or tablet the same actions are available as touch controls. Lane changes are always **scheduled**, never instantaneous: the switch sign at the bottom right tells you which line is next.
+On a phone or tablet the same actions are available as touch controls. Lane changes are always **scheduled**, never instantaneous: the switch sign at the bottom right tells you which line is next. At a passing loop, the **A/C** line is the branch and **B** remains the mainline; the HUD warns you before the throat and locks the lane selector while the train is in the loop.
 
 ## The gift code
 
@@ -124,11 +124,19 @@ The view dock keeps the six setups one click away. Interior and cinematic views 
 
 ### Passing loops and sidings
 
-![A passing loop with a halt platform and catenary](docs/images/branch.jpg)
-
 Three full loop tracks — 白川会让所, 雾杉侧线 and 瑠璃湖会让 — diverge from the running lines for roughly 650–800 m. Each has its own ballast formation, rails and sleepers, a small timber halt, a lamp, a nameboard, signals and a simplified catenary run. They are placed in terrain gaps selected against the bridge and station sequence, so they never float over a river or cut a platform.
 
-The loops are part of the scenic infrastructure, not a second playable route: lane changes remain scheduled movements between the three main running lines. The free, lineside and cinema cameras are the best way to inspect the junctions and halt platforms.
+The loops are **drivable branch infrastructure**. Route selection is by running line at the preceding crossover:
+
+- **C line** → the right-hand loops (白川会让所, 瑠璃湖会让)
+- **A line** → the left-hand siding (雾杉侧线)
+- **B line** → stays on the mainline
+
+The HUD shows a branch approach warning around 1 km out and then the live branch state. Entering a loop clamps the traction governor to **160 km/h**, locks lane changes until the trailing car clears the turnout, and makes the chase, cinema, cab and passenger cameras follow the curve. The train returns to the selected running line at the far turnout; the limit and lane controls release automatically.
+
+| Passing loop | On the branch |
+| --- | --- |
+| ![A passing loop with its halt](docs/images/branch.jpg) | ![The train running through a passing loop](docs/images/branch-drive.jpg) |
 
 ### Stations
 
@@ -245,7 +253,7 @@ docs/                       research, atlases and screenshots
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the v1.1.0 notes and the list of systems touched.
+See [CHANGELOG.md](CHANGELOG.md) for the v1.2.0 notes and the list of systems touched.
 
 ## Research and references
 
@@ -260,8 +268,8 @@ A few works were particularly useful as product and technology references:
 
 ## Notes and limits
 
-- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.1 light/material pass adds HDR post-processing, generated surface maps and denser foliage cards, but the result is still an authored game world rather than a survey-grade model.
-- Only longitudinal dynamics are simulated. The train does not derail, and mainline switches are scheduled by interlocking rather than free steering. The three passing loops/sidings are modelled scenery; the playable train stays on the A/B/C running lines.
+- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.2 pass adds drivable loops and operational signalling, on top of the v1.1 HDR post stack, generated surface maps and denser foliage cards, but the result is still an authored game world rather than a survey-grade model.
+- Only longitudinal dynamics are simulated. The train does not derail, and switches are scheduled by interlocking rather than free steering. The three passing loops are drivable through lane selection, but they are not a free-form track graph: branch choice is made by the A/B/C running line at the preceding crossover and the branch is automatically clamped to a 160 km/h governor.
 - The world is deterministic within a session. The seed is fixed so that a given journey has a repeatable landscape; progress and unlocks are stored in `localStorage`.
 - The title and in-game train names/liveries are used descriptively. All third-party marks remain with their owners. This project is not affiliated with any railway operator.
 

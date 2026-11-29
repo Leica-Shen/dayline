@@ -40,6 +40,7 @@ export class ChaseCamera {
     this.freeDesired = new THREE.Vector3();
     this.freeLook = new THREE.Vector3();
     this.modeCut = false;
+    this.branchFocusZ = null;
   }
 
   get mode() {
@@ -145,7 +146,8 @@ export class ChaseCamera {
       const lastZ = zHead - trainLength;
       const cameraZ = lastZ - 21 + speedFactor * -3.5;
       const sideOffset = -12.8 * (1 + speedFactor * 0.10);
-      const lookZ = zHead - 2 + speedFactor * 62;
+      let lookZ = zHead - 2 + speedFactor * 62;
+      if (this.branchFocusZ) lookZ = Math.min(lookZ, this.branchFocusZ);
       const p = lanePosition(cameraZ, this.offsetAt(laneOffset, cameraZ) + sideOffset, 0);
       const ground = terrainHeight(p.x, p.z);
       const extraBack = speedFactor * 14;

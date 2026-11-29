@@ -633,7 +633,15 @@ export class TrainModel {
       const lane = typeof visualLaneOffset === 'function' ? visualLaneOffset(carZ) : visualLaneOffset;
       const pos = lanePosition(carZ, lane, suspension);
       carZ = pos.z; // keep physical coordinate through the lateral conversion
-      const yaw = pathYaw(carZ);
+      // A lateral offset that varies with z is a branch/loop, so the car's
+      // tangent must come from the offset path, not just the route centreline.
+      let yaw = pathYaw(carZ);
+      if (typeof visualLaneOffset === 'function') {
+        const d = 0.65;
+        const a = lanePosition(carZ - d, visualLaneOffset(carZ - d), 0);
+        const b = lanePosition(carZ + d, visualLaneOffset(carZ + d), 0);
+        yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      }
       const grade = (routeY(carZ + 0.9) - routeY(carZ - 0.9)) / 1.8;
       const localLean = this.lean * (i === 0 ? 1 : 0.8);
       const euler = new THREE.Euler(-Math.atan(grade) + Math.sin(this.time * 0.7 + i) * 0.0005 * speedFactor, yaw, localLean, 'YXZ');

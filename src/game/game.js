@@ -40,7 +40,7 @@ import { TrainPhysics } from './physics.js';
 import { ChaseCamera } from './camera.js';
 import { AudioManager } from './audio.js';
 import { InteriorStage } from './interior.js';
-import { BranchManager, branchAt } from '../world/branch.js';
+import { BranchManager, branchAt, branchOffset, branchEnd, branchLaneIndex, nextBranchAhead } from '../world/branch.js';
 import { PostPipeline } from './post.js';
 import { Minimap } from '../ui/minimap.js';
 import {
@@ -130,6 +130,9 @@ export class Game {
     this.journalSelectedId = null;
     this.seenBridges = new Set();
     this.seenBranches = new Set();
+    this.seenBranchApproaches = new Set();
+    this.activeBranch = null;
+    this.branchNoticeId = null;
     this.lastRegionIndex = null;
     this.lastHudUpdate = 0;
     this.lastWorldUpdate = 0;
@@ -257,12 +260,15 @@ export class Game {
     const config = this.currentTrain;
     this.physics = new TrainPhysics(config);
     this.physics.setUnlimited(this.unbounded);
+    this.physics.setRouteLimit(Infinity);
+    this.activeBranch = null;
     this.train = new TrainModel(config, this.scene);
     this.cameraRig = new ChaseCamera(this.camera, this.train);
     if (this.interior) this.interior.dispose();
     this.interior = new InteriorStage(this.scene, this.train);
     this.interior.setView(null);
     this.cameraRig.interior = this.interior;
+    this.cameraRig.branchFocusZ = null;
     this.laneIndex = 1;
     this.laneVisualOffset = LANES[1].offset;
     this.setTrainStationary();
@@ -272,6 +278,7 @@ export class Game {
     this.unread = 0;
     this.seenBridges.clear();
     this.seenBranches.clear();
+    this.seenBranchApproaches.clear();
     this.lastRegionIndex = null;
     this.addJournal(DEPARTURE_LETTER, false);
     this.nextStationCache = this.getNextStation(true);
@@ -675,8 +682,51 @@ export class Game {
     }
   }
 
+  getTrainLaneOffsetAt(z) {
+    if (this.activeBranch) return branchOffset(this.activeBranch, z);
+    return this.laneVisualOffset;
+  }
+
+  updateBranchRoute() {
+    if (!this.train) return;
+    const front = this.physics.z;
+    const length = this.train.length;
+    if (this.activeBranch) {
+      // Keep the branch offset until the camera and the last car are clear of
+      // the trailing turnout.
+      if (front - length - 50 > branchEnd(this.activeBranch)) {
+        const finished = this.activeBranch;
+        this.activeBranch = null;
+        this.physics.setRouteLimit(Infinity);
+        if (this.cameraRig) this.cameraRig.branchFocusZ = null;
+        this.ui.showToast(`已回到 ${LANES[this.laneIndex].id} 线 · ${finished.code}`);
+        this.updateHud(true);
+      }
+      return;
+    }
+    const branch = branchAt(front);
+    if (!branch) return;
+    const lane = branchLaneIndex(branch);
+    const aligned = this.laneIndex === lane
+      && !this.laneAnim
+      && Math.abs(this.laneVisualOffset - LANES[lane].offset) < 0.34;
+    if (!aligned) return;
+    this.activeBranch = branch;
+    this.physics.setRouteLimit(160);
+    if (this.cameraRig) this.cameraRig.branchFocusZ = branchEnd(branch) - 8;
+    this.plannedLane = null;
+    this.pendingSwitch = null;
+    this.audio.switchClunk();
+    this.ui.showToast(`进入 ${branch.name} · ${LANES[lane].id} 线会让 · 侧线限速 160`);
+    this.updateHud(true);
+  }
+
   requestLane(index) {
     if (this.state !== 'playing' || this.ui.isOverlayOpen()) return;
+    if (this.activeBranch) {
+      this.ui.showToast(`侧线区间内保持当前线路 · ${this.activeBranch.name}`);
+      return;
+    }
     if (this.laneAnim) {
       this.ui.showToast('列车正在换轨，请稍候。');
       return;
@@ -908,14 +958,27 @@ export class Game {
       this.ui.showRadio({ ...radio, duration: 9000 });
     }
 
+    // Warn before a loop: lane choice happens at the crossover, not on the
+    // turnout itself. A/C go through the loop; B remains on the mainline.
+    const approach = nextBranchAhead(z, 1500);
+    if (approach && !this.seenBranchApproaches.has(approach.branch.id)) {
+      this.seenBranchApproaches.add(approach.branch.id);
+      const b = approach.branch;
+      const laneId = LANES[branchLaneIndex(b)].id;
+      this.ui.showToast(`前方会让线 · ${laneId} 线进入 ${b.name} / B 线正线`);
+    }
+
     // Passing loops and branch sidings.
     const branch = branchAt(z);
     if (branch && !this.seenBranches.has(branch.id)) {
       this.seenBranches.add(branch.id);
+      const routed = this.activeBranch?.id === branch.id;
       const radio = {
         tag: '侧线',
         title: `${branch.name} · ${branch.en}`,
-        text: `${branch.side > 0 ? '右' : '左'}侧展开一组会让线，道岔在钢轨上轻轻分开。列车仍沿正线前行，侧线的站台和信号机在后视镜里慢慢退远。`,
+        text: routed
+          ? `列车驶入${branch.side > 0 ? '右' : '左'}侧会让线。钢轨在道岔处轻轻分开，站台、信号机和接触网从窗外掠过，随后再并回正线。`
+          : `${branch.side > 0 ? '右' : '左'}侧展开一组会让线，道岔在钢轨上轻轻分开。列车保持正线通过，侧线的站台和信号机在后视镜里慢慢退远。`,
         meta: `BRANCH ${branch.code} · ${branch.en}`,
         duration: 8500
       };
@@ -939,7 +1002,7 @@ export class Game {
 
   updatePlayer() {
     const z = this.physics.z;
-    const p = lanePosition(z, this.laneVisualOffset, 0);
+    const p = lanePosition(z, this.getTrainLaneOffsetAt(z), 0);
     this.playerX = p.x;
     this.playerY = p.y;
     this.playerZ = z;
@@ -949,7 +1012,7 @@ export class Game {
 
   getFocusForEnvironment() {
     const z = this.physics.z - 40;
-    const p = lanePosition(z, this.laneVisualOffset * 0.4, 3);
+    const p = lanePosition(z, this.getTrainLaneOffsetAt(z), 3);
     return new THREE.Vector3(p.x, p.y, p.z);
   }
 
@@ -968,18 +1031,35 @@ export class Game {
     const swDistance = sw.centerZ - this.physics.z;
     let switchDistanceText = `下一渡线 ${formatDistance(Math.max(0, swDistance))}`;
     let switchHint = 'A / D 预约换轨';
-    if (this.laneAnim) {
+    if (this.activeBranch) {
+      switchDistanceText = `会让线运行中 · ${this.activeBranch.code}`;
+      switchHint = `${this.activeBranch.name} · 保持当前线路`;
+    } else if (this.laneAnim) {
       switchDistanceText = '正在换轨';
       switchHint = '列车横向滑移中';
     } else if (this.plannedLane !== null) {
       switchDistanceText = `已预约 · ${formatDistance(Math.max(0, swDistance))}`;
       switchHint = `将在渡线进入 ${LANES[this.plannedLane].id} 线`;
+    } else {
+      const nextBranch = nextBranchAhead(this.physics.z, 950);
+      if (nextBranch) {
+        const b = nextBranch.branch;
+        const lane = branchLaneIndex(b);
+        const laneId = LANES[lane].id;
+        const ready = this.laneIndex === lane && Math.abs(this.laneVisualOffset - LANES[lane].offset) < 0.34;
+        switchDistanceText = `会让线 ${formatDistance(nextBranch.distance)} · ${laneId} 线`;
+        switchHint = ready ? `本车将经 ${b.name}` : `正线通过 · 需在渡线前换至 ${laneId} 线`;
+      }
     }
     const status = this.physics.brake > 0.05 ? '制动' : this.physics.throttle > 0.05 ? (this.physics.atLimit ? '保持限速' : '牵引') : this.physics.speed > 0.6 ? '惰行' : '静止';
     const forceMeta = `牵引 ${Math.round(this.physics.tractionForce / 1000)} kN · 阻力 ${Math.round((this.physics.dragForce + this.physics.rollingForce) / 1000)} kN`;
     const region = regionAt(this.physics.z + 120);
     const speedText = String(Math.round(speedKmh)).padStart(3, '0');
-    const limitText = this.unbounded ? 'UNBOUNDED ∞' : `LIMIT ${this.currentTrain.maxSpeed}`;
+    const limitText = this.unbounded
+      ? 'UNBOUNDED ∞'
+      : this.activeBranch
+        ? 'LIMIT 160 · SIDE'
+        : `LIMIT ${this.currentTrain.maxSpeed}`;
     const lanePending = this.laneAnim ? this.laneAnim.to : this.plannedLane !== null ? this.plannedLane : this.laneIndex;
     this.ui.updateHud({
       speedText,
@@ -1042,15 +1122,17 @@ export class Game {
         steps++;
       }
       this.updateLane(dt);
+      this.updateBranchRoute();
       this.checkJourneyEvents();
       this.updatePlayer();
     } else {
       this.updatePlayer();
     }
 
-    this.train.update(dt, this.physics, this.laneVisualOffset, this.physics.currentCurve * this.physics.speed * this.physics.speed);
+    const laneOffsetFn = (z) => this.getTrainLaneOffsetAt(z);
+    this.train.update(dt, this.physics, laneOffsetFn, this.physics.currentCurve * this.physics.speed * this.physics.speed);
     this.interior?.update(dt, this.train, this.physics);
-    this.cameraRig.update(dt, this.physics, this.laneVisualOffset, clamp(this.physics.speed / 90, 0, 1));
+    this.cameraRig.update(dt, this.physics, laneOffsetFn, clamp(this.physics.speed / 90, 0, 1));
     const focus = this.getFocusForEnvironment();
     this.environment.update(dt, this.camera, focus);
     const player = { x: this.playerX, z: this.physics.z, y: this.playerY };

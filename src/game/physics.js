@@ -36,6 +36,8 @@ export class TrainPhysics {
     this.brakeForce = 0;
     this.powerDraw = 0;
     this.limit = this.config.maxSpeed / 3.6;
+    this.routeLimit = Infinity;
+    this.routeLimitKmh = Infinity;
     this.unlimited = false;
     this.mass = this.config.mass;
     this.effectiveMass = this.mass * 1.055;
@@ -52,16 +54,26 @@ export class TrainPhysics {
     if (on && this.speed > this.limit) this.speed = this.limit;
   }
 
+  setRouteLimit(kmh) {
+    this.routeLimitKmh = Number.isFinite(kmh) && kmh > 0 ? kmh : Infinity;
+    this.routeLimit = Number.isFinite(this.routeLimitKmh) ? this.routeLimitKmh / 3.6 : Infinity;
+  }
+
+  get effectiveLimit() {
+    return Math.min(this.limit, this.routeLimit);
+  }
+
   get speedKmh() {
     return this.speed * 3.6;
   }
 
   get limitKmh() {
-    return this.unlimited ? Infinity : this.config.maxSpeed;
+    if (this.unlimited) return Infinity;
+    return Number.isFinite(this.routeLimitKmh) ? Math.min(this.config.maxSpeed, this.routeLimitKmh) : this.config.maxSpeed;
   }
 
   get atLimit() {
-    return !this.unlimited && this.speed > this.limit - 0.8;
+    return !this.unlimited && this.speed > this.effectiveLimit - 0.8;
   }
 
   update(dt, input) {
@@ -91,8 +103,8 @@ export class TrainPhysics {
     // protection curve. Removing the limit removes this whole term.
     let limiter = 1;
     if (!this.unlimited) {
-      limiter = 1 - smoothstep(this.limit - 7, this.limit + 0.5, v);
-      if (v >= this.limit) limiter = 0;
+      limiter = 1 - smoothstep(this.effectiveLimit - 7, this.effectiveLimit + 0.5, v);
+      if (v >= this.effectiveLimit) limiter = 0;
     }
     this.tractionForce = this.throttle * rawCap * limiter;
 
@@ -113,8 +125,8 @@ export class TrainPhysics {
     if (next < 0) next = 0;
     if (!this.unlimited) {
       // The speed governor is sharp but not a jolt.
-      if (this.speed <= this.limit + 0.6 && next > this.limit) {
-        next = Math.min(next, this.limit);
+      if (this.speed <= this.effectiveLimit + 0.6 && next > this.effectiveLimit) {
+        next = Math.min(next, this.effectiveLimit);
         this.acceleration = 0;
       }
     }

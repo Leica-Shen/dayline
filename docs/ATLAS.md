@@ -2,7 +2,7 @@
 
 These are in-engine renders of DAYLINE's procedural content, captured from controlled camera positions. They are not concept art or imported assets. All images are covered by the repository's MIT license.
 
-The camera, interior, branch and train studies below were captured for **v1.1.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
+The camera, interior, branch and train studies below were captured for **v1.2.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
 
 ## Camera director and interiors
 
@@ -18,9 +18,17 @@ The six cameras share the same route state. The cab and passenger stages are sep
 
 ## Passing loops and sidings
 
-![A passing loop with a halt platform and catenary](images/branch.jpg)
+![The train running through a passing loop](images/branch.jpg)
 
-Three loop tracks are laid in clear gaps between the bridge and station sequence: 白川会让所 (right-hand loop, around 1.3 km), 雾杉侧线 (left-hand siding, around 7.9 km) and 瑠璃湖会让 (right-hand loop, around 10.3 km). Each has an independent ballast prism, rails, sleepers, contact wire, signals, a nameboard and a small timber halt. They are scenic infrastructure; the playable train remains on the A/B/C mainline.
+Three loop tracks are laid in clear gaps between the bridge and station sequence: 白川会让所 (right-hand loop, around 1.3 km), 雾杉侧线 (left-hand siding, around 7.9 km) and 瑠璃湖会让 (right-hand loop, around 10.3 km). Each has an independent ballast prism, rails, sleepers, contact wire, signals, a generated 160 km/h board, a switch stand and a small timber halt.
+
+The branch is drivable. The **C** line routes through the right-hand loops and the **A** line through the left-hand siding; **B** stays on the mainline. At the preceding crossover the player selects the running line, the HUD shows the branch distance, and the game locks lane changes on the loop until the last car clears. The governor is clamped to **160 km/h** while a branch is active; the train's cars all sample the branch offset, and the exterior/interior cameras follow the resulting tangent.
+
+## Branch running
+
+![The chase camera following the train through the loop](images/branch-drive.jpg)
+
+The chase camera tracks the branch offset and is limited to the branch's forward extent so it does not look past the far turnout while the train is still curving. The HUD shows `LIMIT 160 · SIDE`, the branch code and the name of the loop.
 
 ## Train close-up
 
