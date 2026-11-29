@@ -1,15 +1,15 @@
 # DAYLINE · 昼行
 
-`v1.2.0` · six cameras · six-car stock · drivable loops
+`v1.3.0` · six cameras · rebuilt train shell · drivable loops
 
 > 一列永不抵达的火车，穿过漫长的白昼。  
 > A quiet railway through the long light.
 
 [![DAYLINE home screen](docs/images/home.jpg)](docs/images/home.jpg)
 
-**DAYLINE（昼行）** is a small railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models and no third-party art assets beyond the bundled OFL display font. Every texture is authored in code or generated locally, and nothing is fetched at runtime. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go, where to look and which line to take.
+**DAYLINE（昼行）** is a small railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models. The runtime has no third-party art assets beyond the bundled OFL display font; every runtime texture is authored in code or generated locally, and nothing is fetched at runtime. The documentation includes one attributed CC BY-SA reference photograph for the train study. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go, where to look and which line to take.
 
-**v1.2.0** makes the passing loops drivable, adding lane-routed branch running, a 160 km/h side-line governor, warning and lockout logic, generated board/signal details, and a branch routing smoke test. It builds on v1.1's six-camera director, cab and passenger interiors, train texture pass, HDR post pipeline and layered soundscape.
+**v1.3.0** rebuilds the CR400AF exterior around a new parametric nose, conformal dark canopy and continuous livery ribbons, adds a free-camera lead-car focus and publishes a point-by-point comparison against an actual service photograph. It keeps the v1.2 drivable passing loops and v1.1 interiors, HDR post pipeline and layered soundscape.
 
 - **Genre**: endless, contemplative train driving / toy
 - **Stack**: Three.js `0.187`, Vite `7`, vanilla ES modules, procedural Web Audio
@@ -17,20 +17,25 @@
 - **Route**: analytic, deterministic, infinite; three parallel running lines, scheduled crossovers, and three **drivable** passing loops / sidings
 - **World**: 10 station architectures, 15 bridge types, 10 biomes, forests, meadows, lakes, rivers, fjords, branch loops and a far mountain ring
 - **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop
-- **Stock**: four six-car high-speed sets with spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures
+- **Stock**: four six-car high-speed sets with a rebuilt v1.3 CR400AF shell, spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures
 - **Gift code**: `1232026` — unlocks unbounded speed
 - **Recommended**: a recent desktop Chrome or Safari with WebGL 2
 
 ![A train running through the long light](docs/images/journey.jpg)
 
-## What is new in 1.2
+## What is new in 1.3
 
-- **Drivable passing loops** — the right-hand loops are taken by the **C** line and the left-hand siding by the **A** line; the **B** line remains the mainline. The train's lead car and every following car sample the loop offset, so the whole set follows the curved turnout rather than sliding sideways.
-- **Branch operations** — approaching a loop the HUD shows the distance and the lane needed; entering locks lane changes, sets a **160 km/h** side-line governor and updates the limit pill. The radio dispatch reports whether this service took the loop or passed on the mainline.
-- **Branch detail** — generated 160 km/h boards, switch stands, point targets, turnout plates, halt nameboards, signals and a dedicated branch test.
-- **View director** — six cameras, a HUD view dock, direct `1`–`6` selection and a free orbit camera.
-- **Interiors and stock** — modelled cab/passenger views, corrected axle/bogie frames, new wheels and discs, nose mask, window sheen and number plates.
-- **Image and sound** — HDR composer with bloom/SMAA/filmic grade, a lower dusk key, generated foliage cards, branch-aware cameras, convolution reverb, rail-joint clacks and cabin acoustics.
+- **A rebuilt train shell, not a repaint** — new parametric nose sections, a rounded multi-ring tip, a dark canopy cut from the actual body surface, continuous red/gold livery ribbons, silver paint, lower roof equipment and corrected wheel/axle placement.
+- **Free-camera lead focus** — press `F` in the FREE camera to orbit the front car instead of the whole train; the lead focus is what the reference study uses.
+- **Actual-reference comparison** — a real CR400AF photograph and four in-game free-camera views are published side by side in [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md), with the remaining gaps listed honestly.
+- **Still present from v1.2** — drivable A/C passing loops with a 160 km/h side-line governor, six cameras, cab/passenger interiors, HDR post-processing and layered procedural audio.
+- **This is an intermediate rebuild** — the comparison shows the cab side window, nose wedge and roof/bogie detail still need work; the next pass is scoped in the study rather than claimed as finished.
+
+### Train exterior study
+
+![CR400AF reference and in-game comparison](docs/images/train-reference-comparison.jpg)
+
+The train is still a procedural approximation, but the v1.3 study puts it beside an actual CR400AF-1008 photograph and records what matches and what does not. See [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md) for the four-angle free-camera sheet, method, reference licence and a point-by-point table. The reference is documentation-only: it is never loaded by the game.
 
 ## Run it locally
 
@@ -63,6 +68,7 @@ The repository is also intended to run without a backend. Progress is kept in `l
 | `C` | Cycle camera: chase → cab → passenger → lineside → cinema → free |
 | `1`–`6` | Jump directly to a camera |
 | drag / wheel | Orbit / zoom in the free camera |
+| `F` | In FREE camera: toggle lead-car / whole-train focus |
 | `M` | Open the line map |
 | `L` | Open the travel journal |
 | `H` | Sound the horn |
@@ -179,7 +185,7 @@ Fifteen bridge builders cover plate girders, Warren and Pratt trusses, stone and
 
 ### Trains
 
-![A six-car set seen from the line](docs/images/train-detail.jpg)
+![CR400AF reference comparison](docs/images/train-reference-comparison.jpg)
 
 Four procedurally modelled high-speed train sets can be selected on the title screen. Each set is now a six-car formation with separately spinning axle assemblies:
 
@@ -188,7 +194,7 @@ Four procedurally modelled high-speed train sets can be selected on the title sc
 - **城际快车 ICE 3** — Germany / white body, red band
 - **东岸风 Class 800** — United Kingdom / white body, dark blue doors and yellow front
 
-They differ in mass, power, drag area, design speed and nose profile. Changing the train also changes the physics, not only the livery. The train geometry (body shells, nose, continuous window band, doors, bogies, wheels, disc brakes, roof equipment, pantograph, gangways and interior stage) is built from primitives and custom vertices at runtime. The body uses generated paint, panel-seam and roughness maps; the nameplate is a generated texture.
+They differ in mass, power, drag area, design speed and nose profile. Changing the train also changes the physics, not only the livery. The train geometry (body shells, nose, continuous window band, doors, bogies, wheels, disc brakes, roof equipment, pantograph, gangways and interior stage) is built from primitives and custom vertices at runtime. The v1.3 CR400AF shell is generated from a parametric nose profile with a rounded tip; its dark canopy is cut from the same surface. The free-camera lead focus (`F`) is the intended way to inspect these details. The body uses generated paint, panel-seam and roughness maps; the nameplate is a generated texture.
 
 Two views use a separately modelled interior: a dark cab with a glazed windscreen, console, live speed screen, wipers and task lights; and a passenger saloon with seats, tray tables, reading lights and a large side window. The camera is placed inside the car, and the exterior train is hidden only while that view is active.
 
@@ -236,7 +242,7 @@ src/world/branch.js         passing loops, halt platforms, signals and catenary
 src/world/station.js        10 procedural station architectures
 src/world/bridge.js         15 procedural bridge architectures
 src/world/environment.js    sky, sun, fog, water shader, clouds, lighting presets
-src/game/trainModel.js      four six-car procedural train models
+src/game/trainModel.js      four six-car procedural train models; v1.3 CR400AF shell/nose/canopy
 src/game/trainTextures.js   generated train paint, roughness and nameplate textures
 src/game/interior.js        cab and passenger interior stages
 src/game/post.js            HDR composer, bloom, SMAA and filmic grade
@@ -248,16 +254,16 @@ src/ui/ui.js                title, HUD, drawers, modals, journal, touch UI
 src/ui/minimap.js           local and expanded maps
 src/styles.css              the complete visual system and responsive layout
 scripts/test-physics.mjs    deterministic physics smoke test
-docs/                       research, atlases and screenshots
+docs/                       research, atlases, train study and screenshots
 ```
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the v1.2.0 notes and the list of systems touched.
+See [CHANGELOG.md](CHANGELOG.md) for the v1.3.0 notes and the list of systems touched.
 
 ## Research and references
 
-The visual research board, source links and design notes are in [docs/RESEARCH.md](docs/RESEARCH.md). The study was deliberately broad: 10+ station buildings, 15+ bridge types, four high-speed train families, and several alpine/coastal landscape references, all reviewed as image prompts before the models were built. No external reference image is redistributed in this repository.
+The visual research board, source links and design notes are in [docs/RESEARCH.md](docs/RESEARCH.md). The study was deliberately broad: 10+ station buildings, 15+ bridge types, four high-speed train families, and several alpine/coastal landscape references, all reviewed as image prompts before the models were built. The runtime ships no external reference image. The documentation includes one CC BY-SA photograph for the v1.3 train comparison; attribution and licence are in [`docs/references/README.md`](docs/references/README.md).
 
 A few works were particularly useful as product and technology references:
 
@@ -268,7 +274,7 @@ A few works were particularly useful as product and technology references:
 
 ## Notes and limits
 
-- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.2 pass adds drivable loops and operational signalling, on top of the v1.1 HDR post stack, generated surface maps and denser foliage cards, but the result is still an authored game world rather than a survey-grade model.
+- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.3 train pass is documented against a real photograph; it is an intermediate rebuild, not a replica. The v1.2 loops and v1.1 HDR post stack, generated surface maps and denser foliage cards remain, but the result is still an authored game world rather than a survey-grade model.
 - Only longitudinal dynamics are simulated. The train does not derail, and switches are scheduled by interlocking rather than free steering. The three passing loops are drivable through lane selection, but they are not a free-form track graph: branch choice is made by the A/B/C running line at the preceding crossover and the branch is automatically clamped to a 160 km/h governor.
 - The world is deterministic within a session. The seed is fixed so that a given journey has a repeatable landscape; progress and unlocks are stored in `localStorage`.
 - The title and in-game train names/liveries are used descriptively. All third-party marks remain with their owners. This project is not affiliated with any railway operator.
@@ -283,4 +289,4 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full list.
 
 ## License
 
-The source code and the screenshots/atlases rendered from it are released under the [MIT License](LICENSE). External reference images are **not** included and remain under their respective licenses; see [docs/RESEARCH.md](docs/RESEARCH.md).
+The source code and the screenshots/atlases rendered from it are released under the [MIT License](LICENSE), except where noted. One CC BY-SA 4.0 reference photograph and its comparison derivative are included in `docs/references/` and `docs/images/`; those files remain under CC BY-SA 4.0. Attribution and licence details are in [docs/references/README.md](docs/references/README.md).

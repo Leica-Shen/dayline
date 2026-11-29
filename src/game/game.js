@@ -563,7 +563,7 @@ export class Game {
     }
     if (this.state !== 'playing') return;
     if (e.repeat) return;
-    const codes = ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'Space', 'KeyC', 'KeyM', 'KeyL', 'KeyH', 'Escape', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
+    const codes = ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight', 'Space', 'KeyC', 'KeyF', 'KeyM', 'KeyL', 'KeyH', 'Escape', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
     if (!codes.includes(e.code)) return;
     e.preventDefault();
     switch (e.code) {
@@ -588,6 +588,12 @@ export class Game {
         break;
       case 'KeyC':
         this.cycleCamera();
+        break;
+      case 'KeyF':
+        if (this.cameraMode === 'free') {
+          const focus = this.cameraRig.cycleFreeFocus();
+          this.ui.showToast(focus === 'lead' ? '自由视角 · 车头焦点' : '自由视角 · 全列焦点');
+        }
         break;
       case 'Digit1': this.setCameraMode('chase'); break;
       case 'Digit2': this.setCameraMode('cab'); break;

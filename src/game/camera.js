@@ -36,6 +36,7 @@ export class ChaseCamera {
     this.freeYaw = -0.85;
     this.freePitch = 0.24;
     this.freeDistance = 46;
+    this.freeFocus = 'train';
     this.freeTarget = new THREE.Vector3();
     this.freeDesired = new THREE.Vector3();
     this.freeLook = new THREE.Vector3();
@@ -80,6 +81,18 @@ export class ChaseCamera {
 
   zoomFree(delta) {
     this.freeDistance = clamp(this.freeDistance + delta * 0.06, 9, 190);
+  }
+
+  cycleFreeFocus() {
+    this.freeFocus = this.freeFocus === 'lead' ? 'train' : 'lead';
+    if (this.freeFocus === 'lead') {
+      this.freeDistance = clamp(this.freeDistance, 12, 42);
+      this.freePitch = 0.10;
+    } else {
+      this.freeDistance = Math.max(this.freeDistance, 40);
+      this.freePitch = 0.22;
+    }
+    return this.freeFocus;
   }
 
   offsetAt(laneOffset, z) {
@@ -200,7 +213,8 @@ export class ChaseCamera {
       snap = true;
     } else if (mode === 'free') {
       const midZ = zHead - trainLength * 0.48;
-      const targetP = lanePosition(midZ, this.offsetAt(laneOffset, midZ), 0);
+      const focusZ = this.freeFocus === 'lead' ? zHead - 3.0 : midZ;
+      const targetP = lanePosition(focusZ, this.offsetAt(laneOffset, focusZ), 0);
       this.freeTarget.set(targetP.x, targetP.y + 2.2, targetP.z);
       const yaw = pathYaw(midZ) + this.freeYaw;
       const horizontal = Math.cos(this.freePitch) * this.freeDistance;

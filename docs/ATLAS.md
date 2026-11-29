@@ -2,7 +2,9 @@
 
 These are in-engine renders of DAYLINE's procedural content, captured from controlled camera positions. They are not concept art or imported assets. All images are covered by the repository's MIT license.
 
-The camera, interior, branch and train studies below were captured for **v1.2.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
+The camera, interior, branch and train studies below were captured for **v1.3.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
+
+All images in this atlas are engine renders or diagrams made by the project and are MIT-licensed, **except** `train-reference-comparison.jpg`, which is a derivative of a CC BY-SA 4.0 photograph and carries that licence. Attribution is in [`references/README.md`](references/README.md).
 
 ## Camera director and interiors
 
@@ -30,12 +32,15 @@ The branch is drivable. The **C** line routes through the right-hand loops and t
 
 The chase camera tracks the branch offset and is limited to the branch's forward extent so it does not look past the far turnout while the train is still curving. The HUD shows `LIMIT 160 · SIDE`, the branch code and the name of the loop.
 
-## Train close-up
+## Train exterior rebuild and reference study
 
-![A six-car set from the line](images/train-detail.jpg)
+![CR400AF reference and in-game comparison](images/train-reference-comparison.jpg)
 
-The v1.1 stock pass corrected the axle and bogie coordinate frames, turned the wheels back onto the rails, added brake discs, separated the window sheen from the clearcoat, and introduced side panel seams and dark number plates. The leading car gets a dark nose mask and smaller headlight glow so the front reads as a cab rather than a blank shell.
+The v1.3 pass rebuilt the CR400AF exterior around a new parametric shell and a conformal dark canopy. It also added **free-camera lead focus** (`F`), so the train can be inspected from the nose, side, low three-quarter and roof without changing the game camera code.
 
+![Four free-camera angles of the train](images/train-free-study.jpg)
+
+This is deliberately a comparison, not a victory sheet. The in-game car still differs from the reference in the cab side window, nose wedge, window proportions, roof equipment and bogie detail. The full method, licence and point-by-point table are in [TRAIN_STUDY.md](TRAIN_STUDY.md).
 
 ## Ten station architectures
 

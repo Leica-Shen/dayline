@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.3.0] — 2026-11-29
+
+### Train exterior rebuild
+- Replaced the CR400AF shell with a parametric profile that continues into a rounded multi-ring nose tip.
+- Added a conformal dark canopy derived from the front shell instead of a flat oval visor.
+- Replaced segmented livery boxes with continuous red/gold side ribbons; added a nose slash, silver paint and darker roof/skirting.
+- Reduced roof equipment height, added grilles and corrected the headlamp positions/glare.
+- Corrected the axle and wheel coordinate frame; wheels and brake discs now sit on the rails and spin independently.
+- Added roof antennae, cable ducts, pantograph detail, car-end gangways and skirt/gasket trim.
+- **Known gap:** a convincing conformal cab side window and a reference-accurate nose wedge are still not done. This is recorded in `docs/TRAIN_STUDY.md`.
+
+### Free camera and comparison
+- `F` toggles free-camera focus between the whole train and the lead car.
+- Captured four free-camera angles for the train study.
+- Added an actual CR400AF reference photograph (CC BY-SA 4.0), a comparison sheet and a point-by-point analysis.
+- Added `docs/TRAIN_STUDY.md` and `docs/references/README.md`.
+
+### Verification
+- `npm test` passes physics + branch routing assertions.
+- `npm run build` passes.
+- Headless page/camera smoke test passes; audio starts; no page errors.
+
 ## [1.2.0] — 2026-11-29
 
 ### Drivable branch lines

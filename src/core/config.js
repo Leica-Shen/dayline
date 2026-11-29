@@ -1,5 +1,5 @@
 export const WORLD_SEED = 1867;
-export const GAME_VERSION = '1.0.0';
+export const GAME_VERSION = '1.3.0';
 export const START_Z = 0;
 export const TRAIN_START_Z = 260;
 export const MENU_TRAIN_Z = 770;
@@ -104,12 +104,12 @@ export const TRAINS = [
     operator: '中国铁路',
     country: '中国',
     countryEn: 'CHINA',
-    accent: '#b64633',
-    accentSecondary: '#d5a24c',
-    body: '#ece9e0',
-    roof: '#d9d6ce',
-    window: '#1c2427',
-    nose: '#d9d3c9',
+    accent: '#b4312c',
+    accentSecondary: '#c9a45b',
+    body: '#cfd2cf',
+    roof: '#9ca3a0',
+    window: '#0c1417',
+    nose: '#d8dad6',
     maxSpeed: 350,
     power: 16800000,
     mass: 410000,
