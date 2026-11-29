@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.4.0] — 2026-11-29
+
+### Invitation and controls
+- Replaced the old `1232026` gift code with the invitation code `2026456`.
+- Redeeming the invitation persists `dayline.invite=1` and starts every subsequent journey at the selected train's design maximum.
+- Removed the old unbounded-speed state, `dayline.unbounded`, the `UNBOUNDED ∞` HUD mode and the old-code path.
+- Renamed the UI from 礼品码 to 邀请码 throughout the title, pause and help surfaces.
+
+### Water and camera defects
+- Moved lake sheets onto the carved terrain rim instead of a fixed 0.9-radius ellipse, removing the exposed dry ring.
+- Added real vertex wave relief and denser lake/river meshes so the surface is no longer a perfectly flat silhouette.
+- Added a planar reflection render target for the nearest water surface, with a mirror camera and above-water clipping; distant water keeps the lighter sky-only material.
+- Added a free-camera shell collision guard that pushes the camera out of carriages; body materials are now double-sided as a fallback.
+- Added a config regression test for the invitation code.
+
+### Verification
+- `npm test` passes physics, branch routing and invitation config checks.
+- `npm run build` passes.
+- Headless UI test: old code rejected; `2026456` accepted; invitation persisted; a fresh journey starts at 350 km/h (CR400AF).
+- Water reflection/performance smoke test runs at 60 fps in headless Chrome at the lake viaduct.
+
 ## [1.3.0] — 2026-11-29
 
 ### Train exterior rebuild

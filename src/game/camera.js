@@ -225,6 +225,8 @@ export class ChaseCamera {
       );
       const ground = terrainHeight(this.freeDesired.x, this.freeDesired.z);
       this.freeDesired.y = Math.max(this.freeDesired.y, ground + 2.2);
+      this.keepFreeCameraOutsideTrain(this.freeDesired);
+      this.freeDesired.y = Math.max(this.freeDesired.y, terrainHeight(this.freeDesired.x, this.freeDesired.z) + 2.2);
       this.desired.copy(this.freeDesired);
       this.lookTarget.copy(this.freeTarget);
       targetFov = 55;
@@ -254,6 +256,21 @@ export class ChaseCamera {
     this.camera.lookAt(this.lookAt);
     this.camera.fov = damp(this.camera.fov, targetFov, 2.8, dt);
     this.camera.updateProjectionMatrix();
+  }
+
+  keepFreeCameraOutsideTrain(point) {
+    if (!this.train?.cars) return point;
+    const q = new THREE.Quaternion();
+    for (const car of this.train.cars) {
+      q.copy(car.quaternion).invert();
+      const local = point.clone().sub(car.position).applyQuaternion(q);
+      if (Math.abs(local.x) < 2.15 && local.y > -0.4 && local.y < 5.8 && Math.abs(local.z) < 12.6) {
+        const side = local.x >= 0 ? 1 : -1;
+        local.x = side * 3.6;
+        point.copy(local.applyQuaternion(car.quaternion).add(car.position));
+      }
+    }
+    return point;
   }
 
   worldPointAt(z, offset = 0, lift = 0) {

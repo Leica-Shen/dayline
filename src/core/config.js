@@ -1,5 +1,5 @@
 export const WORLD_SEED = 1867;
-export const GAME_VERSION = '1.3.0';
+export const GAME_VERSION = '1.4.0';
 export const START_Z = 0;
 export const TRAIN_START_Z = 260;
 export const MENU_TRAIN_Z = 770;
@@ -16,7 +16,7 @@ export const STATION_INTERVAL = 2400;
 export const STATION_FIRST_Z = 0;
 export const SWITCH_INTERVAL = 420;
 export const SWITCH_FIRST_Z = 260;
-export const GIFT_CODE = '1232026';
+export const INVITE_CODE = '2026456';
 
 export const TIME_PRESETS = {
   dawn: {

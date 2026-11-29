@@ -2,7 +2,7 @@
 
 These are in-engine renders of DAYLINE's procedural content, captured from controlled camera positions. They are not concept art or imported assets. All images are covered by the repository's MIT license.
 
-The camera, interior, branch and train studies below were captured for **v1.3.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
+The camera, interior, branch and train studies below were captured for **v1.4.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
 
 All images in this atlas are engine renders or diagrams made by the project and are MIT-licensed, **except** `train-reference-comparison.jpg`, which is a derivative of a CC BY-SA 4.0 photograph and carries that licence. Attribution is in [`references/README.md`](references/README.md).
 
@@ -41,6 +41,12 @@ The v1.3 pass rebuilt the CR400AF exterior around a new parametric shell and a c
 ![Four free-camera angles of the train](images/train-free-study.jpg)
 
 This is deliberately a comparison, not a victory sheet. The in-game car still differs from the reference in the cab side window, nose wedge, window proportions, roof equipment and bogie detail. The full method, licence and point-by-point table are in [TRAIN_STUDY.md](TRAIN_STUDY.md).
+
+## Water and camera corrections (v1.4)
+
+![Lake with planar reflection](images/water-study.jpg)
+
+The lake edge now sits at the carved terrain rim instead of leaving a dry ring, the surface carries real vertex wave relief, and the nearest water body receives a planar reflection. The reflection is intentionally a single-buffer approximation: it is not a full SSR/refraction pipeline, and only the nearest surface is reflected. The free camera also has a shell-collision guard, so orbiting into a train no longer exposes the inside of a one-sided card.
 
 ## Ten station architectures
 
@@ -110,9 +116,9 @@ The portrait layout moves the map under the top bar, keeps next-station informat
 
 ## More detail
 
-| Gift code | Paused |
+| Invitation code | Paused |
 | --- | --- |
-| ![Gift code unlocked](images/gift.jpg) | ![Pause panel](images/pause.jpg) |
+| ![Invitation code](images/gift.jpg) | ![Pause panel](images/pause.jpg) |
 
 | Running at speed | Mobile journey |
 | --- | --- |

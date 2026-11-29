@@ -1,6 +1,6 @@
 # Train exterior rebuild and reference study
 
-**Version:** v1.3.0  
+**Version:** v1.4.0  
 **Scope:** CR400AF exterior shell, cab form, livery, roof, running gear, materials, free-camera inspection.
 
 ![Reference photograph and in-game free-camera view](images/train-reference-comparison.jpg)
@@ -36,6 +36,7 @@ The reference is restricted to the documentation; it is never loaded by the game
 - Revised **silver-white clearcoat**, darker roof/skirting, reduced roof equipment height and new dark grilles.
 - Corrected axle/wheel coordinate frames; independently spinning wheel/brake-disc assemblies; wheel positions now sit on the rail.
 - New **free-camera lead focus** (`F`) for inspecting the cab and running gear.
+- v1.4 adds a free-camera shell guard and double-sided body materials so close orbits cannot pass through a carriage and read as a flat card.
 - Lower, softer headlamp geometry and removed the large additive glow that used to blow out the nose.
 
 ## Reference vs. in-game: where it still differs

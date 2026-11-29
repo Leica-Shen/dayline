@@ -356,7 +356,8 @@ function makeMaterials(train) {
     metalness: 0.28,
     clearcoat: 0.96,
     clearcoatRoughness: 0.14,
-    envMapIntensity: 1.45
+    envMapIntensity: 1.45,
+    side: THREE.DoubleSide
   });
   const accent = new THREE.MeshStandardMaterial({
     color: new THREE.Color(train.accent),

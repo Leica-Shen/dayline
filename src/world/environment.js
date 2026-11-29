@@ -165,12 +165,23 @@ function makeWaterNormalTexture() {
 }
 
 const WATER_VERT = /* glsl */ `
+uniform float uTime;
+uniform mat4 uReflectMatrix;
 varying vec3 vWorld;
 varying vec2 vUv;
+varying vec4 vReflectCoord;
+float surfaceWave(vec2 p, float t) {
+  return sin(p.x * 0.19 + t * 0.8) * 0.5
+       + sin(p.y * 0.27 - t * 0.62) * 0.3
+       + sin((p.x + p.y) * 0.11 + t * 0.43) * 0.19
+       + sin((p.x - p.y) * 0.34 - t * 1.1) * 0.08;
+}
 void main() {
   vUv = uv;
   vec4 wp = modelMatrix * vec4(position, 1.0);
+  wp.y += surfaceWave(wp.xz, uTime) * 0.032;
   vWorld = wp.xyz;
+  vReflectCoord = uReflectMatrix * vec4(wp.xyz, 1.0);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -187,8 +198,11 @@ uniform vec3 uWaterColor;
 uniform vec3 uDeepColor;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform sampler2D uReflection;
+uniform float uReflectStrength;
 varying vec3 vWorld;
 varying vec2 vUv;
+varying vec4 vReflectCoord;
 
 float waveHeight(vec2 p, float t) {
   return sin(p.x * 0.19 + t * 0.8) * 0.5
@@ -221,6 +235,14 @@ void main() {
   vec3 base = mix(uDeepColor, uWaterColor, 0.42 + facing * 0.38);
   vec3 col = mix(base, skyReflection, 0.1 + fresnel * 0.76);
   col = mix(col, uWaterColor * 1.15, 0.16);
+
+  if (uReflectStrength > 0.001 && vReflectCoord.w > 0.0) {
+    vec2 ruv = vReflectCoord.xy / vReflectCoord.w;
+    ruv += n.xz * 0.004;
+    vec4 reflectedScene = texture2D(uReflection, clamp(ruv, 0.001, 0.999));
+    float reflectMix = uReflectStrength * (0.16 + fresnel * 0.52) * reflectedScene.a;
+    col = mix(col, reflectedScene.rgb, clamp(reflectMix, 0.0, 0.48));
+  }
 
   vec3 halfDir = normalize(uSunDir + viewDir);
   float spec = pow(max(dot(n, halfDir), 0.0), 420.0);
@@ -677,6 +699,22 @@ export class WaterManager {
     this.environment = environment;
     this.surfaces = new Map();
     this.normalTexture = makeWaterNormalTexture();
+    this.whiteTexture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    this.whiteTexture.needsUpdate = true;
+    this.reflectionTarget = new THREE.WebGLRenderTarget(896, 560, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: true,
+      stencilBuffer: false
+    });
+    this.reflectionTarget.texture.colorSpace = THREE.NoColorSpace;
+    this.reflectionCamera = new THREE.PerspectiveCamera();
+    this.reflectionMatrix = new THREE.Matrix4();
+    this.reflectionTexMatrix = new THREE.Matrix4();
+    this.reflectionFrame = 0;
+    this.reflectedSurface = null;
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -688,7 +726,25 @@ export class WaterManager {
         uWaterColor: { value: new THREE.Color(environment.preset.waterColor) },
         uDeepColor: { value: new THREE.Color('#16343e') },
         uFogColor: { value: environment.scene.fog.color.clone() },
-        uFogDensity: { value: environment.scene.fog.density }
+        uFogDensity: { value: environment.scene.fog.density },
+        uReflection: { value: this.whiteTexture },
+        uReflectMatrix: { value: this.reflectionMatrix },
+        uReflectStrength: { value: 0 }
+      },
+      vertexShader: WATER_VERT,
+      fragmentShader: WATER_FRAG,
+      depthWrite: true,
+      transparent: false,
+      side: THREE.DoubleSide
+    });
+    // The nearest active lake gets real planar reflection; others keep the
+    // cheaper sky-only water material.
+    this.reflectionMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        ...this.material.uniforms,
+        uReflection: { value: this.reflectionTarget.texture },
+        uReflectMatrix: { value: new THREE.Matrix4() },
+        uReflectStrength: { value: 0.55 }
       },
       vertexShader: WATER_VERT,
       fragmentShader: WATER_FRAG,
@@ -713,8 +769,8 @@ export class WaterManager {
     const positions = [];
     const uvs = [];
     const indices = [];
-    const lines = 70;
-    const widthSegments = 2;
+    const lines = 100;
+    const widthSegments = 6;
     const startX = bridge.centerX - 880;
     const endX = bridge.centerX + 880;
     for (let i = 0; i < lines; i++) {
@@ -746,13 +802,13 @@ export class WaterManager {
   }
 
   buildLakeGeometry(bridge) {
-    const segments = 88;
-    const rings = 7;
+    const segments = 96;
+    const rings = 12;
     const positions = [];
     const uvs = [];
     const indices = [];
     const isFjord = bridge.waterKind === 'fjord';
-    const radiusScale = 0.9;
+    const radiusScale = 0.98;
     for (let j = 0; j <= rings; j++) {
       const rr = (j / rings) * radiusScale;
       for (let i = 0; i < segments; i++) {
@@ -822,6 +878,100 @@ export class WaterManager {
     this.surfaces.get(bridge.index).boat = group;
   }
 
+  nearestSurface(camera) {
+    if (!camera) return null;
+    let best = null;
+    let bestD = Infinity;
+    for (const surface of this.surfaces.values()) {
+      const b = surface.bridge;
+      const dx = camera.position.x - (b.centerX + (b.lakeOffsetX || 0));
+      const dz = camera.position.z - b.centerZ;
+      const d = Math.hypot(dx, dz);
+      if (d < bestD) { bestD = d; best = surface; }
+    }
+    // The reflected view is only meaningful when a surface is actually in
+    // front of the camera and above water.
+    if (!best || bestD > 2800 || camera.position.y < best.bridge.waterY + 1.0) return null;
+    return best;
+  }
+
+  renderReflection(camera, surface) {
+    const renderer = this.environment.renderer;
+    if (!renderer || !surface) return;
+    this.reflectionFrame++;
+    if (this.reflectionFrame % 3 !== 0) return;
+    const bridge = surface.bridge;
+    const waterY = bridge.waterY + 0.026;
+    const aspect = Math.max(0.35, camera.aspect || 1.6);
+    const targetWidth = Math.max(240, Math.min(1024, Math.round(560 * aspect)));
+    if (this.reflectionTarget.width !== targetWidth) this.reflectionTarget.setSize(targetWidth, 560);
+    const mirror = this.reflectionCamera;
+    mirror.aspect = aspect;
+    mirror.near = camera.near;
+    mirror.far = camera.far;
+    const p = camera.position;
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    mirror.position.set(p.x, 2 * waterY - p.y, p.z);
+    mirror.up.set(0, -1, 0);
+    mirror.lookAt(new THREE.Vector3(
+      p.x + dir.x * 80,
+      2 * waterY - (p.y + dir.y * 80),
+      p.z + dir.z * 80
+    ));
+    mirror.updateProjectionMatrix();
+    mirror.updateMatrixWorld(true);
+    this.reflectionTexMatrix.set(
+      0.5, 0, 0, 0.5,
+      0, 0.5, 0, 0.5,
+      0, 0, 0.5, 0.5,
+      0, 0, 0, 1
+    ).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
+    this.reflectionMaterial.uniforms.uReflectMatrix.value.copy(this.reflectionTexMatrix);
+    this.reflectionMaterial.uniforms.uReflectStrength.value = 0.55;
+
+    const vis = [];
+    for (const s of this.surfaces.values()) {
+      vis.push([s.mesh, s.mesh.visible]);
+      s.mesh.visible = false;
+    }
+    const prevTarget = renderer.getRenderTarget();
+    const prevClip = renderer.clippingPlanes;
+    const prevAutoClear = renderer.autoClear;
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+    const prevClearColor = renderer.getClearColor(new THREE.Color());
+    const prevClearAlpha = renderer.getClearAlpha();
+    const sky = this.environment.sky;
+    const skyVisible = sky?.visible ?? false;
+    if (sky) sky.visible = false;
+    // Keep the mirror camera's under-water half from being blocked by the
+    // lake bed; only above-water geometry should appear in the reflection.
+    renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -waterY)];
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.reflectionTarget);
+    renderer.autoClear = true;
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(this.scene, mirror);
+    renderer.setRenderTarget(prevTarget);
+    renderer.autoClear = prevAutoClear;
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+    renderer.clippingPlanes = prevClip;
+    renderer.setClearColor(prevClearColor, prevClearAlpha);
+    if (sky) sky.visible = skyVisible;
+    for (const [mesh, visible] of vis) mesh.visible = visible;
+  }
+
+  updateReflection(camera) {
+    const nearest = this.nearestSurface(camera);
+    this.reflectedSurface = nearest;
+    for (const surface of this.surfaces.values()) {
+      surface.mesh.material = this.material;
+    }
+    if (!nearest) return;
+    nearest.mesh.material = this.reflectionMaterial;
+    this.renderReflection(camera, nearest);
+  }
+
   update(time, focus, camera) {
     const uniforms = this.material.uniforms;
     uniforms.uTime.value = time;
@@ -834,6 +984,7 @@ export class WaterManager {
     uniforms.uDeepColor.value.copy(this.environment.waterColor).multiplyScalar(0.34).lerp(new THREE.Color('#0d2a35'), 0.52);
     uniforms.uFogColor.value.copy(this.environment.scene.fog.color);
     uniforms.uFogDensity.value = this.environment.scene.fog.density;
+    this.updateReflection(camera);
     const z = focus.z;
     if (Math.abs(z - this.lastCenter) > 40) {
       this.lastCenter = z;

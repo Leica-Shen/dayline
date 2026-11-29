@@ -3,7 +3,7 @@ import {
   TRAINS,
   TIME_PRESETS,
   LANES,
-  GIFT_CODE,
+  INVITE_CODE,
   WORLD_SEED,
   TRAIN_START_Z,
   MENU_TRAIN_Z,
@@ -109,7 +109,8 @@ export class Game {
     this.started = false;
     this.ended = false;
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    this.unbounded = localStorage.getItem('dayline.unbounded') === '1';
+    this.inviteUnlocked = localStorage.getItem('dayline.invite') === '1';
+    localStorage.removeItem('dayline.unbounded');
     this.selectedTrainId = ui.selectedTrainId || 'cr400af';
     this.selectedTimeId = ui.selectedTimeId || 'dusk';
     this.cameraMode = 'chase';
@@ -259,7 +260,7 @@ export class Game {
   createTrainAndPhysics() {
     const config = this.currentTrain;
     this.physics = new TrainPhysics(config);
-    this.physics.setUnlimited(this.unbounded);
+    this.physics.setUnlimited(false);
     this.physics.setRouteLimit(Infinity);
     this.activeBranch = null;
     this.train = new TrainModel(config, this.scene);
@@ -418,7 +419,7 @@ export class Game {
     const previousZ = this.physics.z;
     this.physics = new TrainPhysics(config);
     this.physics.z = previousZ;
-    this.physics.setUnlimited(this.unbounded);
+    this.physics.setUnlimited(false);
     if (this.train) {
       this.train.dispose();
       this.train = null;
@@ -469,7 +470,12 @@ export class Game {
     this.laneVisualOffset = LANES[1].offset;
     this.plannedLane = null;
     this.laneAnim = null;
-    this.physics.setUnlimited(this.unbounded);
+    this.physics.setUnlimited(false);
+    if (this.inviteUnlocked) {
+      this.physics.speed = this.currentTrain.maxSpeed / 3.6;
+      this.physics.throttle = 1;
+      this.physics.brake = 0;
+    }
     this.nextStationCache = this.getNextStation(true);
     this.previousStationCache = previousStationAt(this.physics.z);
     this.lastRegionIndex = regionAt(this.physics.z).index;
@@ -485,6 +491,11 @@ export class Game {
         this.ui.showToast('按住 W 加速 · 松开后列车会带着惯性滑行');
       }
     }, 4400);
+    if (this.inviteUnlocked) {
+      setTimeout(() => {
+        if (this.state === 'playing') this.ui.showToast('邀请码 · 本段旅程从最高速开始');
+      }, 1800);
+    }
     setTimeout(() => {
       if (this.state === 'playing' && this.journal.length < 3) this.ui.showToast('前方 2.4 km · 青岚站');
     }, 10500);
@@ -880,18 +891,24 @@ export class Game {
   }
 
   handleGift(code) {
-    if (code !== GIFT_CODE) {
-      this.ui.giftError('没有这张票。再想想那个数字。');
+    if (code !== INVITE_CODE) {
+      this.ui.giftError('这不是有效的邀请码。');
       return;
     }
-    this.unbounded = true;
-    localStorage.setItem('dayline.unbounded', '1');
-    this.physics.setUnlimited(true);
+    this.inviteUnlocked = true;
+    localStorage.setItem('dayline.invite', '1');
+    localStorage.removeItem('dayline.unbounded');
+    this.physics.setUnlimited(false);
     this.ui.giftSuccessView();
     this.ui.playUnlockFlash();
     this.audio.chime('gift');
-    this.ui.showToast('∞ 限速解除 · 速度再无上限');
-    this.updateHud(true);
+    if (this.state === 'playing') {
+      this.physics.speed = Math.max(this.physics.speed, this.currentTrain.maxSpeed / 3.6);
+      this.physics.throttle = 1;
+      this.physics.brake = 0;
+      this.updateHud(true);
+    }
+    this.ui.showToast('邀请已接受 · 每次出发即为最高速');
   }
 
   addJournal(entry, notify = true) {
@@ -1061,16 +1078,14 @@ export class Game {
     const forceMeta = `牵引 ${Math.round(this.physics.tractionForce / 1000)} kN · 阻力 ${Math.round((this.physics.dragForce + this.physics.rollingForce) / 1000)} kN`;
     const region = regionAt(this.physics.z + 120);
     const speedText = String(Math.round(speedKmh)).padStart(3, '0');
-    const limitText = this.unbounded
-      ? 'UNBOUNDED ∞'
-      : this.activeBranch
-        ? 'LIMIT 160 · SIDE'
-        : `LIMIT ${this.currentTrain.maxSpeed}`;
+    const limitText = this.activeBranch
+      ? 'LIMIT 160 · SIDE'
+      : `LIMIT ${this.currentTrain.maxSpeed}`;
     const lanePending = this.laneAnim ? this.laneAnim.to : this.plannedLane !== null ? this.plannedLane : this.laneIndex;
     this.ui.updateHud({
       speedText,
       limitText,
-      unlimited: this.unbounded,
+      unlimited: false,
       atLimit: this.physics.atLimit,
       throttlePct: this.physics.throttle * 100,
       brakePct: this.physics.brake * 100,

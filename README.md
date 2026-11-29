@@ -1,6 +1,6 @@
 # DAYLINE · 昼行
 
-`v1.3.0` · six cameras · rebuilt train shell · drivable loops
+`v1.4.0` · six cameras · rebuilt train shell · invitation speed start
 
 > 一列永不抵达的火车，穿过漫长的白昼。  
 > A quiet railway through the long light.
@@ -9,33 +9,33 @@
 
 **DAYLINE（昼行）** is a small railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models. The runtime has no third-party art assets beyond the bundled OFL display font; every runtime texture is authored in code or generated locally, and nothing is fetched at runtime. The documentation includes one attributed CC BY-SA reference photograph for the train study. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go, where to look and which line to take.
 
-**v1.3.0** rebuilds the CR400AF exterior around a new parametric nose, conformal dark canopy and continuous livery ribbons, adds a free-camera lead-car focus and publishes a point-by-point comparison against an actual service photograph. It keeps the v1.2 drivable passing loops and v1.1 interiors, HDR post pipeline and layered soundscape.
+**v1.4.0** adds the invitation-only max-speed start, a free-camera collision guard against entering the train shell, and a water pass with terrain-fitted lake edges, real vertex wave relief and a planar reflection for the nearest water body. It keeps the v1.3 CR400AF shell study, the v1.2 drivable passing loops and the v1.1 interiors, HDR post pipeline and layered soundscape.
 
 - **Genre**: endless, contemplative train driving / toy
 - **Stack**: Three.js `0.187`, Vite `7`, vanilla ES modules, procedural Web Audio
 - **View**: chase, cab, passenger window, lineside, cinema and free orbit
 - **Route**: analytic, deterministic, infinite; three parallel running lines, scheduled crossovers, and three **drivable** passing loops / sidings
 - **World**: 10 station architectures, 15 bridge types, 10 biomes, forests, meadows, lakes, rivers, fjords, branch loops and a far mountain ring
-- **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop
-- **Stock**: four six-car high-speed sets with a rebuilt v1.3 CR400AF shell, spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures
-- **Gift code**: `1232026` — unlocks unbounded speed
+- **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop; nearest-water planar reflection
+- **Stock**: four six-car high-speed sets with a rebuilt v1.3 CR400AF shell, spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures; free-camera collision keeps the shell from turning into a one-sided plane
+- **Invitation code**: `2026456` — every journey starts at the train's design maximum (the old `1232026` code is retired)
 - **Recommended**: a recent desktop Chrome or Safari with WebGL 2
 
 ![A train running through the long light](docs/images/journey.jpg)
 
-## What is new in 1.3
+## What is new in 1.4
 
-- **A rebuilt train shell, not a repaint** — new parametric nose sections, a rounded multi-ring tip, a dark canopy cut from the actual body surface, continuous red/gold livery ribbons, silver paint, lower roof equipment and corrected wheel/axle placement.
-- **Free-camera lead focus** — press `F` in the FREE camera to orbit the front car instead of the whole train; the lead focus is what the reference study uses.
-- **Actual-reference comparison** — a real CR400AF photograph and four in-game free-camera views are published side by side in [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md), with the remaining gaps listed honestly.
-- **Still present from v1.2** — drivable A/C passing loops with a 160 km/h side-line governor, six cameras, cab/passenger interiors, HDR post-processing and layered procedural audio.
-- **This is an intermediate rebuild** — the comparison shows the cab side window, nose wedge and roof/bogie detail still need work; the next pass is scoped in the study rather than claimed as finished.
+- **Invitation `2026456`** — redeeming it once makes every subsequent journey begin at the selected train's design maximum. The old `1232026` code and the old unbounded-speed state are retired.
+- **Water edge and reflection** — lake surfaces now use a closer terrain rim, vertex-level wave relief instead of a perfectly flat sheet, and a real planar reflection buffer for the nearest water body. Distant surfaces use the cheaper sky-only material.
+- **Free-camera shell guard** — the free camera cannot enter a carriage and look through a one-sided surface; it is pushed to the nearest side. Car body materials are double-sided as a second line of defence.
+- **Reference study retained** — the v1.3 CR400AF rebuild, `F` lead focus and the real-photograph comparison remain in [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md).
+- **Still intermediate** — the cab side window and nose wedge remain unresolved; the water reflection covers only the nearest surface and is not a full screen-space refraction/SSR system. These limits are documented rather than hidden.
 
 ### Train exterior study
 
 ![CR400AF reference and in-game comparison](docs/images/train-reference-comparison.jpg)
 
-The train is still a procedural approximation, but the v1.3 study puts it beside an actual CR400AF-1008 photograph and records what matches and what does not. See [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md) for the four-angle free-camera sheet, method, reference licence and a point-by-point table. The reference is documentation-only: it is never loaded by the game.
+The train is still a procedural approximation, but the study puts it beside an actual CR400AF-1008 photograph and records what matches and what does not. See [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md) for the four-angle free-camera sheet, method, reference licence and a point-by-point table. The reference is documentation-only: it is never loaded by the game.
 
 ## Run it locally
 
@@ -51,7 +51,7 @@ Open <http://127.0.0.1:5190>.
 ```bash
 npm run build    # production build in dist/
 npm run preview  # preview the production build
-npm test         # deterministic longitudinal physics smoke test
+npm test         # longitudinal physics, branch routing and invitation config tests
 ```
 
 The repository is also intended to run without a backend. Progress is kept in `localStorage`; nothing is sent anywhere.
@@ -72,23 +72,23 @@ The repository is also intended to run without a backend. Progress is kept in `l
 | `M` | Open the line map |
 | `L` | Open the travel journal |
 | `H` | Sound the horn |
-| `G` | Open the gift-code dialog |
+| `G` | Open the invitation-code dialog |
 | `Esc` | Pause / close the top panel |
 | `Enter` | Begin the journey from the title screen |
 
 On a phone or tablet the same actions are available as touch controls. Lane changes are always **scheduled**, never instantaneous: the switch sign at the bottom right tells you which line is next. At a passing loop, the **A/C** line is the branch and **B** remains the mainline; the HUD warns you before the throat and locks the lane selector while the train is in the loop.
 
-## The gift code
+## The invitation code
 
-The title screen and the pause menu both have a **礼品码 / Code** drawer.
+The title screen and the pause menu both have an **邀请码 / Invite** drawer.
 
 ```text
-1232026
+2026456
 ```
 
-Entering it once unlocks **unlimited speed**: the governor and design-speed limiter are removed, the HUD changes to `UNBOUNDED ∞`, and the setting persists in `localStorage` under `dayline.unbounded`. It is intentionally part of the game, not a secret.
+Redeeming it once stores `dayline.invite=1`. Every new journey then starts at the selected train's design maximum (350 km/h for the CR400AF, 320 km/h for the other sets). The normal governor remains in force: this is a fast start, not an unbounded-speed mode.
 
-> With the standard trains, speed is deliberately governed at 300–360 km/h. Unbounded mode is a toy: the longitudinal model keeps producing force and drag, so the train will continue to accelerate until resistance balances it. It is not a claim about real rolling stock.
+The previous code `1232026`, the old `dayline.unbounded` state and the `UNBOUNDED ∞` HUD mode have been removed. Entering the old code now returns an error.
 
 ## What is in the box
 
@@ -213,7 +213,7 @@ The driving model is a simplified longitudinal simulation, not a multibody train
 - curve resistance from route curvature;
 - service and emergency braking with speed-dependent force;
 - inertia from the train mass, with throttle and brake actuator lag;
-- a design-speed governor unless the gift code is active.
+- a design-speed governor; the invitation code only sets the initial speed to that design maximum.
 
 The HUD exposes speed, target limit, throttle and brake percentages, and the current traction/drag force. The physics runs deterministically at a fixed-ish time step with a hard `MAX_FRAME_DT` clamp. Lateral derailment and coupler dynamics are intentionally out of scope.
 
@@ -225,7 +225,7 @@ The HUD exposes speed, target limit, throttle and brake percentages, and the cur
 - Radio-style dispatches for bridges, regions and departures.
 - A travel journal that collects station letters and line notes; unread letters leave a small mark.
 - A six-view camera dock with direct selection, a cut flash between setups, cinema letterboxing and immersive HUD hiding for interior and cinematic views.
-- Pause, gift-code and about panels, plus a full mobile layout with touch controls.
+- Pause, invitation-code and about panels, plus a full mobile layout with touch controls.
 
 The interface is deliberately quiet: warm paper, ink green, a signal orange accent, generous whitespace, and an editorial serif for display. The fonts are bundled locally (Instrument Serif, OFL). No icon fonts or CDNs are used.
 
@@ -249,7 +249,7 @@ src/game/post.js            HDR composer, bloom, SMAA and filmic grade
 src/game/physics.js         longitudinal train dynamics
 src/game/camera.js          six-camera director and transitions
 src/game/audio.js           layered procedural Web Audio soundscape
-src/game/game.js            boot, world streaming, journey state, input, gifts
+src/game/game.js            boot, world streaming, journey state, input, invites
 src/ui/ui.js                title, HUD, drawers, modals, journal, touch UI
 src/ui/minimap.js           local and expanded maps
 src/styles.css              the complete visual system and responsive layout
@@ -259,7 +259,7 @@ docs/                       research, atlases, train study and screenshots
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the v1.3.0 notes and the list of systems touched.
+See [CHANGELOG.md](CHANGELOG.md) for the v1.4.0 notes and the list of systems touched.
 
 ## Research and references
 
