@@ -22,7 +22,6 @@ uniform vec3 uSkyHorizon;
 uniform vec3 uSkyLow;
 uniform vec3 uCloudColor;
 uniform float uCloudCover;
-uniform sampler2D uCloudMap;
 uniform float uTime;
 
 float hash21(vec2 p) {
@@ -83,28 +82,35 @@ void main() {
   float limb = smoothstep(0.99982, 0.99996, mu);
   sky += uSunColor * limb * 4.2;
 
-  // Authored equirectangular cloud map. The texture contains a cumulus
-  // density, a thicker underbelly mask and a separate cirrus veil. Keeping
-  // the shapes in a texture gives them the soft, broken silhouettes that a
-  // real cloud bank has; the shader supplies time-of-day colour and sun light.
-  vec2 cloudUv = vec2(
-    atan(dir.z, dir.x) * 0.15915494 + 0.5,
-    asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5
-  );
-  cloudUv.x = fract(cloudUv.x + uTime * 0.00022);
-  cloudUv.y = 1.0 - cloudUv.y;
-  vec4 cloudTex = texture2D(uCloudMap, cloudUv);
-  float cumulus = cloudTex.r;
-  float thickness = cloudTex.g;
-  float cirrus = cloudTex.b;
-  float cloudFade = smoothstep(0.004, 0.045, dir.y);
+  // Procedural cumulus deck. The old authored map was loaded, but its
+  // channel coverage sat too high for the normal horizon-facing camera and
+  // produced a cloudless dusk sky. A projected FBM field guarantees a
+  // readable deck at the horizon and behind the valley.
+  float cloudPlaneY = max(dir.y, 0.075);
+  vec2 cloudPlane = dir.xz / cloudPlaneY;
+  cloudPlane = cloudPlane / (1.0 + length(cloudPlane) * 0.10);
+  float warp = fbm(cloudPlane * 0.42 + vec2(uTime * 0.0016, 0.0));
+  float broadCloud = cloudField(cloudPlane * 1.05 + vec2(warp * 0.45, uTime * 0.0012));
+  float fineCloud = fbm(cloudPlane * 4.2 - vec2(uTime * 0.0021, warp * 0.35));
+  float microCloud = fbm(cloudPlane * 11.0 + vec2(warp * 0.8, uTime * 0.003));
+  float shape = broadCloud * 0.68 + fineCloud * 0.26 + microCloud * 0.10;
+  float cumulus = smoothstep(0.49, 0.62, shape);
+  float cover = smoothstep(0.24, 0.70, uCloudCover);
+  float cloudFade = smoothstep(0.012, 0.11, dir.y);
+  float thickness = smoothstep(0.54, 0.83, broadCloud);
   float sunFace = max(dot(flatDir, flatSun), 0.0);
-  float edge = smoothstep(0.04, 0.34, thickness) * (1.0 - smoothstep(0.38, 0.82, thickness));
-  vec3 cloudShadow = mix(uSkyTop * 0.62, uCloudColor * 0.40, 0.38);
-  vec3 cloudLight = mix(uCloudColor * 0.82, uSunColor * 1.06, 0.20 + 0.55 * sunFace);
-  vec3 cumulusCol = mix(cloudShadow, cloudLight, 0.24 + 0.66 * (1.0 - thickness) + 0.12 * edge);
-  cumulusCol += uSunColor * edge * 0.11;
-  sky = mix(sky, cumulusCol, cumulus * uCloudCover * cloudFade * 0.95);
+  float edge = smoothstep(0.12, 0.42, thickness) * (1.0 - smoothstep(0.46, 0.86, thickness));
+  vec3 cloudShadow = mix(uSkyTop * 0.55, uCloudColor * 0.34, 0.36);
+  vec3 cloudLight = mix(uCloudColor * 0.88, uSunColor * 1.02, 0.20 + 0.52 * sunFace);
+  vec3 cumulusCol = mix(cloudShadow, cloudLight, 0.26 + 0.58 * (1.0 - thickness) + 0.10 * edge);
+  cumulusCol += uSunColor * edge * 0.12;
+  sky = mix(sky, cumulusCol, cumulus * cover * cloudFade * 0.92);
+
+  // High cirrus, stretched across the upper sky.
+  vec2 cirrusUv = vec2(dir.x * 2.1 + uTime * 0.0011, dir.z * 5.2 - uTime * 0.0007);
+  float cirrus = smoothstep(0.54, 0.72, fbm(cirrusUv + vec2(7.0, 2.0)));
+  cirrus *= smoothstep(0.08, 0.38, dir.y) * 0.20;
+  sky = mix(sky, uSkyTop * 0.8 + uSunColor * 0.35, cirrus);
 
   vec3 cirrusCol = mix(uSkyTop * 0.8, uSunColor * 0.8 + uCloudColor * 0.25, 0.35 + 0.45 * sunFace);
   sky = mix(sky, cirrusCol, cirrus * cloudFade * 0.20);
@@ -458,25 +464,8 @@ export class Environment {
       uSkyLow: { value: new THREE.Color(this.preset.skyLow) },
       uCloudColor: { value: new THREE.Color(this.preset.cloudColor) },
       uCloudCover: { value: this.preset.cloudCover },
-      uCloudMap: { value: null },
       uTime: { value: 0 }
     };
-
-    const cloudData = new Uint8Array([0, 0, 0, 255]);
-    const placeholder = new THREE.DataTexture(cloudData, 1, 1, THREE.RGBAFormat);
-    placeholder.needsUpdate = true;
-    this.skyUniforms.uCloudMap.value = placeholder;
-    const cloudTexture = new THREE.TextureLoader().load('/textures/clouds.png', (tex) => {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      tex.needsUpdate = true;
-      this.skyUniforms.uCloudMap.value = tex;
-      if (this.skyMaterial) this.skyMaterial.needsUpdate = true;
-    });
 
     this.skyMaterial = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,

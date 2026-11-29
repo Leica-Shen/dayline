@@ -2,7 +2,7 @@
 
 These are in-engine renders of DAYLINE's procedural content, captured from controlled camera positions. They are not concept art or imported assets. All images are covered by the repository's MIT license.
 
-The camera, interior, branch and train studies below were captured for **v1.4.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
+The camera, interior, branch and train studies below were captured for **v1.5.0**. The station and bridge atlases were captured before the v1.1 material pass; their geometry is still the geometry built by the current station and bridge managers.
 
 All images in this atlas are engine renders or diagrams made by the project and are MIT-licensed, **except** `train-reference-comparison.jpg`, which is a derivative of a CC BY-SA 4.0 photograph and carries that licence. Attribution is in [`references/README.md`](references/README.md).
 
@@ -36,17 +36,23 @@ The chase camera tracks the branch offset and is limited to the branch's forward
 
 ![CR400AF reference and in-game comparison](images/train-reference-comparison.jpg)
 
-The v1.3 pass rebuilt the CR400AF exterior around a new parametric shell and a conformal dark canopy. It also added **free-camera lead focus** (`F`), so the train can be inspected from the nose, side, low three-quarter and roof without changing the game camera code.
+The v1.5 pass rebuilds the cab glazing as body/glass triangles of the actual shell, lengthens and lowers the nose, and removes the white specular oval. It also keeps **free-camera lead focus** (`F`), so the train can be inspected from the nose, side, low three-quarter and chin without changing the game camera code.
 
 ![Four free-camera angles of the train](images/train-free-study.jpg)
 
-This is deliberately a comparison, not a victory sheet. The in-game car still differs from the reference in the cab side window, nose wedge, window proportions, roof equipment and bogie detail. The full method, licence and point-by-point table are in [TRAIN_STUDY.md](TRAIN_STUDY.md).
+This is deliberately a comparison, not a victory sheet. The in-game car now has a continuous curved side window and a shell-cut windscreen, but still differs from the reference in nose wedge, A-pillar/frame, roof equipment and bogie detail. The full method, licence and point-by-point table are in [TRAIN_STUDY.md](TRAIN_STUDY.md); the Library audit is in [LIBRARY_RESEARCH.md](LIBRARY_RESEARCH.md).
 
-## Water and camera corrections (v1.4)
+## Clouds and water (v1.5)
+
+![Procedural cloud deck](images/sky-study.jpg)
+
+The cloud deck is now built from projected FBM cumulus and cirrus fields instead of the invisible authored map. It has sun-facing highlights, shadowed bases, and no equirectangular seam.
+
+## Water and camera corrections (v1.5)
 
 ![Lake with planar reflection](images/water-study.jpg)
 
-The lake edge now sits at the carved terrain rim instead of leaving a dry ring, the surface carries real vertex wave relief, and the nearest water body receives a planar reflection. The reflection is intentionally a single-buffer approximation: it is not a full SSR/refraction pipeline, and only the nearest surface is reflected. The free camera also has a shell-collision guard, so orbiting into a train no longer exposes the inside of a one-sided card.
+The lake edge now sits at the carved terrain rim instead of leaving a dry ring, the surface carries real vertex wave relief, and the nearest water body receives a planar reflection. The reflection is intentionally a single-buffer approximation: it is not a full SSR/refraction pipeline, and only the nearest surface is reflected. The new cloud deck is visible above it. The free camera also has a shell-collision guard, so orbiting into a train no longer exposes the inside of a one-sided card.
 
 ## Ten station architectures
 

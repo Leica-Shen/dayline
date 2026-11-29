@@ -1,6 +1,6 @@
 # DAYLINE · 昼行
 
-`v1.4.0` · six cameras · rebuilt train shell · invitation speed start
+`v1.5.0` · six cameras · shell-cut cab glazing · procedural cloud sky
 
 > 一列永不抵达的火车，穿过漫长的白昼。  
 > A quiet railway through the long light.
@@ -9,33 +9,43 @@
 
 **DAYLINE（昼行）** is a small railway journey that runs in the browser. It is built with Three.js and procedural geometry: no imported 3D models. The runtime has no third-party art assets beyond the bundled OFL display font; every runtime texture is authored in code or generated locally, and nothing is fetched at runtime. The documentation includes one attributed CC BY-SA reference photograph for the train study. The route is infinite, the light is always late afternoon, and the only thing you have to do is decide how fast to go, where to look and which line to take.
 
-**v1.4.0** adds the invitation-only max-speed start, a free-camera collision guard against entering the train shell, and a water pass with terrain-fitted lake edges, real vertex wave relief and a planar reflection for the nearest water body. It keeps the v1.3 CR400AF shell study, the v1.2 drivable passing loops and the v1.1 interiors, HDR post pipeline and layered soundscape.
+**v1.5.0** rebuilds the CR400AF cab glazing as part of the actual shell, lengthens and lowers the nose, removes the white specular “hole”, and adds a procedural FBM cloud deck. It keeps the invitation max-speed start, free-camera shell guard, nearest-water planar reflection, the v1.2 drivable passing loops and the v1.1 interiors/HDR/audio stack.
 
 - **Genre**: endless, contemplative train driving / toy
 - **Stack**: Three.js `0.187`, Vite `7`, vanilla ES modules, procedural Web Audio
 - **View**: chase, cab, passenger window, lineside, cinema and free orbit
 - **Route**: analytic, deterministic, infinite; three parallel running lines, scheduled crossovers, and three **drivable** passing loops / sidings
 - **World**: 10 station architectures, 15 bridge types, 10 biomes, forests, meadows, lakes, rivers, fjords, branch loops and a far mountain ring
-- **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop; nearest-water planar reflection
-- **Stock**: four six-car high-speed sets with a rebuilt v1.3 CR400AF shell, spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures; free-camera collision keeps the shell from turning into a one-sided plane
+- **Rendering**: HDR composer with bloom, SMAA, filmic output and a custom grade; PMREM environment lighting; 4096 shadow map on desktop; procedural cloud deck; nearest-water planar reflection
+- **Stock**: four six-car high-speed sets with a v1.5 CR400AF shell whose cab glazing is cut from the body surface; spinning axles, bogies, pantographs, cab screens, interior lighting and generated livery/nameplate textures; free-camera collision keeps the shell from turning into a one-sided plane
 - **Invitation code**: `2026456` — every journey starts at the train's design maximum (the old `1232026` code is retired)
 - **Recommended**: a recent desktop Chrome or Safari with WebGL 2
 
 ![A train running through the long light](docs/images/journey.jpg)
 
-## What is new in 1.4
+## What is new in 1.5
 
-- **Invitation `2026456`** — redeeming it once makes every subsequent journey begin at the selected train's design maximum. The old `1232026` code and the old unbounded-speed state are retired.
-- **Water edge and reflection** — lake surfaces now use a closer terrain rim, vertex-level wave relief instead of a perfectly flat sheet, and a real planar reflection buffer for the nearest water body. Distant surfaces use the cheaper sky-only material.
-- **Free-camera shell guard** — the free camera cannot enter a carriage and look through a one-sided surface; it is pushed to the nearest side. Car body materials are double-sided as a second line of defence.
-- **Reference study retained** — the v1.3 CR400AF rebuild, `F` lead focus and the real-photograph comparison remain in [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md).
-- **Still intermediate** — the cab side window and nose wedge remain unresolved; the water reflection covers only the nearest surface and is not a full screen-space refraction/SSR system. These limits are documented rather than hidden.
+- **Cab glazing as shell geometry** — the lead shell is split into body and dark-glass triangles. The upper nose windscreen and curved cab side glazing are the actual body surface, not a floating visor. This removes the white hole, the flat-card read and the z-fighting.
+- **The white oval was a specular highlight** — the old near-mirror canopy reflected the low sun into a white oval that looked like an opening. The glass now uses rough dark glazing, and the nose is longer/lower with a continuous cab window band and a silver sill/top trim.
+- **Procedural cloud deck** — the old authored cloud map was effectively invisible at horizon-facing angles. The sky now builds a projected FBM cumulus deck plus high cirrus, with sun-facing light and shadow; the cloud texture seam is gone.
+- **Water/reflection retained** — the terrain-fitted lake edge, vertex waves and nearest-water planar reflection remain, now verified under the new cloud sky.
+- **Library research** — checked the local Library archive; found a BSD-3 water-reflection reference (theory only) and no additional train model/photograph. Details: [docs/LIBRARY_RESEARCH.md](docs/LIBRARY_RESEARCH.md).
+- **New real-photograph comparison** — the CR400AF study has been regenerated after the glazing/nose change. It still records the remaining nose, A-pillar, roof and bogie gaps honestly.
+- **Still intermediate** — the body/glass split boundary is mildly polygonal, the nose is still rounder than the reference, and water reflection covers only the nearest surface. These limits are documented rather than hidden.
 
 ### Train exterior study
 
 ![CR400AF reference and in-game comparison](docs/images/train-reference-comparison.jpg)
 
-The train is still a procedural approximation, but the study puts it beside an actual CR400AF-1008 photograph and records what matches and what does not. See [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md) for the four-angle free-camera sheet, method, reference licence and a point-by-point table. The reference is documentation-only: it is never loaded by the game.
+The train is still a procedural approximation, but the v1.5 study puts it beside an actual CR400AF-1008 photograph and records what matches and what does not. See [docs/TRAIN_STUDY.md](docs/TRAIN_STUDY.md) for the four-angle free-camera sheet, method, reference licence and a point-by-point table. The reference is documentation-only: it is never loaded by the game.
+
+### Cloud and water study
+
+![Procedural dusk cloud deck](docs/images/sky-study.jpg)
+
+![Bridge reflection under the new cloud deck](docs/images/water-study.jpg)
+
+The cloud deck is procedural, not a sky photograph. The water is still a nearest-surface planar reflection, not full SSR/refraction; both limits are intentional for this pass and visible in the images.
 
 ## Run it locally
 
@@ -194,7 +204,7 @@ Four procedurally modelled high-speed train sets can be selected on the title sc
 - **城际快车 ICE 3** — Germany / white body, red band
 - **东岸风 Class 800** — United Kingdom / white body, dark blue doors and yellow front
 
-They differ in mass, power, drag area, design speed and nose profile. Changing the train also changes the physics, not only the livery. The train geometry (body shells, nose, continuous window band, doors, bogies, wheels, disc brakes, roof equipment, pantograph, gangways and interior stage) is built from primitives and custom vertices at runtime. The v1.3 CR400AF shell is generated from a parametric nose profile with a rounded tip; its dark canopy is cut from the same surface. The free-camera lead focus (`F`) is the intended way to inspect these details. The body uses generated paint, panel-seam and roughness maps; the nameplate is a generated texture.
+They differ in mass, power, drag area, design speed and nose profile. Changing the train also changes the physics, not only the livery. The train geometry (body shells, nose, continuous window band, doors, bogies, wheels, disc brakes, roof equipment, pantograph, gangways and interior stage) is built from primitives and custom vertices at runtime. The v1.5 CR400AF shell is generated from a parametric nose profile with a rounded tip; the upper nose and cab side glazing are split out of the actual shell surface, so the dark windscreen and white body cannot separate or z-fight. The free-camera lead focus (`F`) is the intended way to inspect these details. The body uses generated paint, panel-seam and roughness maps; the nameplate is a generated texture.
 
 Two views use a separately modelled interior: a dark cab with a glazed windscreen, console, live speed screen, wipers and task lights; and a passenger saloon with seats, tray tables, reading lights and a large side window. The camera is placed inside the car, and the exterior train is hidden only while that view is active.
 
@@ -242,7 +252,7 @@ src/world/branch.js         passing loops, halt platforms, signals and catenary
 src/world/station.js        10 procedural station architectures
 src/world/bridge.js         15 procedural bridge architectures
 src/world/environment.js    sky, sun, fog, water shader, clouds, lighting presets
-src/game/trainModel.js      four six-car procedural train models; v1.3 CR400AF shell/nose/canopy
+src/game/trainModel.js      four six-car procedural train models; v1.5 CR400AF split shell/glazing
 src/game/trainTextures.js   generated train paint, roughness and nameplate textures
 src/game/interior.js        cab and passenger interior stages
 src/game/post.js            HDR composer, bloom, SMAA and filmic grade
@@ -254,16 +264,16 @@ src/ui/ui.js                title, HUD, drawers, modals, journal, touch UI
 src/ui/minimap.js           local and expanded maps
 src/styles.css              the complete visual system and responsive layout
 scripts/test-physics.mjs    deterministic physics smoke test
-docs/                       research, atlases, train study and screenshots
+docs/                       research, atlases, train/sky/water studies and screenshots
 ```
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the v1.4.0 notes and the list of systems touched.
+See [CHANGELOG.md](CHANGELOG.md) for the v1.5.0 notes and the list of systems touched.
 
 ## Research and references
 
-The visual research board, source links and design notes are in [docs/RESEARCH.md](docs/RESEARCH.md). The study was deliberately broad: 10+ station buildings, 15+ bridge types, four high-speed train families, and several alpine/coastal landscape references, all reviewed as image prompts before the models were built. The runtime ships no external reference image. The documentation includes one CC BY-SA photograph for the v1.3 train comparison; attribution and licence are in [`docs/references/README.md`](docs/references/README.md).
+The visual research board, source links and design notes are in [docs/RESEARCH.md](docs/RESEARCH.md); the local Library audit is in [docs/LIBRARY_RESEARCH.md](docs/LIBRARY_RESEARCH.md). The study was deliberately broad: 10+ station buildings, 15+ bridge types, four high-speed train families, and several alpine/coastal landscape references, all reviewed as image prompts before the models were built. The runtime ships no external reference image. The documentation includes one CC BY-SA photograph for the v1.5 train comparison; attribution and licence are in [`docs/references/README.md`](docs/references/README.md).
 
 A few works were particularly useful as product and technology references:
 
@@ -274,7 +284,7 @@ A few works were particularly useful as product and technology references:
 
 ## Notes and limits
 
-- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.3 train pass is documented against a real photograph; it is an intermediate rebuild, not a replica. The v1.2 loops and v1.1 HDR post stack, generated surface maps and denser foliage cards remain, but the result is still an authored game world rather than a survey-grade model.
+- The look is **stylised realism**, not a photoreal reconstruction. Silhouettes, proportions and material moods are inspired by real stations, bridges and trains; the meshes are original procedural approximations. The v1.5 train pass is documented against a real photograph; it is an intermediate rebuild, not a replica. The v1.2 loops and v1.1 HDR post stack, generated surface maps and denser foliage cards remain, but the result is still an authored game world rather than a survey-grade model.
 - Only longitudinal dynamics are simulated. The train does not derail, and switches are scheduled by interlocking rather than free steering. The three passing loops are drivable through lane selection, but they are not a free-form track graph: branch choice is made by the A/B/C running line at the preceding crossover and the branch is automatically clamped to a 160 km/h governor.
 - The world is deterministic within a session. The seed is fixed so that a given journey has a repeatable landscape; progress and unlocks are stored in `localStorage`.
 - The title and in-game train names/liveries are used descriptively. All third-party marks remain with their owners. This project is not affiliated with any railway operator.

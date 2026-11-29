@@ -22,7 +22,7 @@ function superellipse(angle, power = 3.1) {
 }
 
 const SHAPE_INFO = {
-  fuxing: { nose: 0.40, tipWidth: 0.36, tipHeight: 0.60, brow: 0.31 },
+  fuxing: { nose: 0.46, tipWidth: 0.30, tipHeight: 0.52, brow: 0.22 },
   shinkansen: { nose: 0.54, tipWidth: 0.10, tipHeight: 0.40, brow: 0.24 },
   ice: { nose: 0.35, tipWidth: 0.23, tipHeight: 0.52, brow: 0.27 },
   azuma: { nose: 0.39, tipWidth: 0.18, tipHeight: 0.45, brow: 0.26 }
@@ -79,7 +79,17 @@ function makeCarShell(shape, isLead, isTail) {
   const radial = 32;
   const positions = [];
   const uvs = [];
-  const indices = [];
+  const bodyIndices = [];
+  const glassIndices = [];
+  const isGlass = (z, y, front = false) => {
+    if (!isLead || z <= 2.78) return false;
+    if (front && z > 7.8) return y > 1.72;
+    return y > 2.26;
+  };
+  const pushIndices = (z, y, a, b, c, front = false) => {
+    const target = isGlass(z, y, front) ? glassIndices : bodyIndices;
+    target.push(a, b, c);
+  };
   const profileAt = (z) => shellProfile(shape, isLead, isTail, z);
   for (let i = 0; i <= longitudinal; i++) {
     const z = -CAR_LENGTH / 2 + (i / longitudinal) * CAR_LENGTH;
@@ -98,7 +108,17 @@ function makeCarShell(shape, isLead, isTail) {
       const b = i * radial + jn;
       const c = (i + 1) * radial + j;
       const d = (i + 1) * radial + jn;
-      indices.push(a, c, b, b, c, d);
+      const z = -CAR_LENGTH / 2 + ((i + 0.5) / longitudinal) * CAR_LENGTH;
+      const y = (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1] + positions[d * 3 + 1]) / 4;
+      const ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
+      const bx = positions[b * 3], by = positions[b * 3 + 1], bz = positions[b * 3 + 2];
+      const cx = positions[c * 3], cy = positions[c * 3 + 1], cz = positions[c * 3 + 2];
+      const abx = bx - ax, aby = by - ay, abz = bz - az;
+      const acx = cx - ax, acy = cy - ay, acz = cz - az;
+      const nz = abx * acy - aby * acx;
+      const frontFacing = Math.abs(nz) > 0.36 * Math.hypot(abx, aby, abz) * Math.hypot(acx, acy, acz);
+      pushIndices(z, y, a, c, b, frontFacing);
+      pushIndices(z, y, b, c, d, frontFacing);
     }
   }
   // A short set of shrinking tip rings rounds the front instead of leaving a
@@ -128,7 +148,10 @@ function makeCarShell(shape, isLead, isTail) {
       const b = prevStart + jn;
       const c = newStart + j;
       const d = newStart + jn;
-      indices.push(a, c, b, b, c, d);
+      const z = CAR_LENGTH / 2 + stage.dz;
+      const y = (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1] + positions[d * 3 + 1]) / 4;
+      pushIndices(z, y, a, c, b, true);
+      pushIndices(z, y, b, c, d, true);
     }
     prevStart = newStart;
   }
@@ -139,7 +162,8 @@ function makeCarShell(shape, isLead, isTail) {
     const jn = (j + 1) % radial;
     const frontA = prevStart + j;
     const frontB = prevStart + jn;
-    indices.push(frontCenter, frontA, frontB);
+    const y = (positions[frontCenter * 3 + 1] + positions[frontA * 3 + 1] + positions[frontB * 3 + 1]) / 3;
+    pushIndices(CAR_LENGTH / 2 + 0.24, y, frontCenter, frontA, frontB, true);
   }
   const backCenter = positions.length / 3;
   const pBack = profileAt(-CAR_LENGTH / 2);
@@ -147,15 +171,21 @@ function makeCarShell(shape, isLead, isTail) {
   uvs.push(0.5, 0.0);
   for (let j = 0; j < radial; j++) {
     const jn = (j + 1) % radial;
-    indices.push(backCenter, jn, j);
+    bodyIndices.push(backCenter, jn, j);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
+  const makeGeometry = (index) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    return g;
+  };
+  return {
+    body: makeGeometry(bodyIndices),
+    glass: glassIndices.length ? makeGeometry(glassIndices) : null
+  };
 }
 
 /**
@@ -193,11 +223,10 @@ function makeNoseCanopy(shape) {
     const ab = new THREE.Vector3().subVectors(b, a);
     const ac = new THREE.Vector3().subVectors(c, a);
     const n = new THREE.Vector3().crossVectors(ac, ab).normalize();
-    const frontT = clamp((z - tipStart) / noseLen);
-    if (z < tipStart + noseLen * 0.16) return false;
-    // Front-facing upper nose only: a flat roof strip is not a windscreen.
-    if (y < 1.76 + (1 - frontT) * 0.06) return false;
-    if (Math.abs(n.z) < 0.045) return false;
+    // A continuous upper-nose glazing patch. Selecting by normal alone left
+    // a white ring/hole at the very front; this region is closed.
+    if (z < 7.35) return false;
+    if (y < 2.02) return false;
     return true;
   };
   for (let i = 0; i < longitudinal; i++) {
@@ -224,7 +253,7 @@ function makeNoseCanopy(shape) {
     const fa = p[0], fb = p[1], fc = p[2], fd = p[3];
     for (const q of p) {
       const dir = new THREE.Vector3(q.x, q.y - CENTER_Y, q.z).normalize();
-      positions.push(q.x + dir.x * 0.022, q.y + dir.y * 0.022, q.z + dir.z * 0.022);
+      positions.push(q.x + dir.x * 0.075, q.y + dir.y * 0.075, q.z + dir.z * 0.075);
     }
     indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
     addEdge(ia, ib, p[0], p[1]);
@@ -299,44 +328,55 @@ function makeNoseCanopy(shape) {
 }
 
 /**
- * Conformal cab side glazing cut from the same nose surface as the body.
- * Earlier flat boxes produced wing-like artifacts at the narrowing front;
- * this patch follows the shell exactly.
+ * A closed upper-front glazing cap. The previous visor was a band cut from
+ * the shell and left the white tip cap exposed as a bright oval in the
+ * middle of the black nose. This duplicates the actual rounded tip surface
+ * and offsets it forward, so the windshield is one continuous dark surface.
  */
-function makeCabSideGlass(shape) {
-  const longitudinal = 56;
-  const radial = 32;
+function makeFrontCapGlass(shape) {
   const half = CAR_LENGTH / 2;
-  const grid = [];
-  for (let i = 0; i <= longitudinal; i++) {
-    const z = -half + (i / longitudinal) * CAR_LENGTH;
-    const profile = shellProfile(shape, true, false, z);
-    grid[i] = [];
-    for (let j = 0; j < radial; j++) {
-      const angle = (j / radial) * Math.PI * 2;
-      const p = shellPoint(profile, angle);
-      grid[i][j] = new THREE.Vector3(p.x, p.y, z);
-    }
+  const profile = shellProfile(shape, true, false, half);
+  const centerY = profile.centerY + 0.02;
+  const base = [];
+  for (let j = 0; j < 32; j++) {
+    const a = (j / 32) * Math.PI * 2;
+    const p = shellPoint(profile, a);
+    base.push(new THREE.Vector3(p.x, p.y, half));
   }
+  const stages = [
+    { dz: 0.035, scale: 0.88, lift: 0.006 },
+    { dz: 0.085, scale: 0.68, lift: 0.018 },
+    { dz: 0.145, scale: 0.45, lift: 0.034 },
+    { dz: 0.205, scale: 0.22, lift: 0.052 }
+  ];
+  const pushPoint = (q, arr) => {
+    const dir = new THREE.Vector3(q.x, q.y - CENTER_Y, q.z).normalize();
+    arr.push(q.x + dir.x * 0.025, q.y + dir.y * 0.025, q.z + 0.115);
+  };
   const positions = [];
   const indices = [];
-  for (let i = 0; i < longitudinal; i++) {
-    for (let j = 0; j < radial; j++) {
-      const jn = (j + 1) % radial;
-      const a = grid[i][j], b = grid[i][jn], c = grid[i + 1][j], d = grid[i + 1][jn];
-      const z = (a.z + b.z + c.z + d.z) / 4;
-      const y = (a.y + b.y + c.y + d.y) / 4;
-      if (z < 7.15 || z > 10.65 || y < 2.25 || y > 2.98) continue;
-      const ab = new THREE.Vector3().subVectors(b, a);
-      const ac = new THREE.Vector3().subVectors(c, a);
-      const n = new THREE.Vector3().crossVectors(ac, ab).normalize();
-      if (Math.abs(n.x) < 0.30) continue;
-      const base = positions.length / 3;
-      for (const q of [a, c, b, d]) {
-        positions.push(q.x + n.x * 0.030, q.y + n.y * 0.030, q.z + n.z * 0.030);
-      }
-      indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+  let prev = base;
+  for (const stage of stages) {
+    const ring = base.map((p) => new THREE.Vector3(p.x * stage.scale, centerY + (p.y - centerY) * stage.scale + stage.lift, half + stage.dz));
+    for (let j = 0; j < 32; j++) {
+      const jn = (j + 1) % 32;
+      const a = prev[j], b = prev[jn], c = ring[j], d = ring[jn];
+      const avgY = (a.y + b.y + c.y + d.y) / 4;
+      if (avgY < 1.92) continue;
+      const baseIndex = positions.length / 3;
+      pushPoint(a, positions); pushPoint(c, positions); pushPoint(b, positions); pushPoint(d, positions);
+      indices.push(baseIndex, baseIndex + 1, baseIndex + 2, baseIndex + 2, baseIndex + 1, baseIndex + 3);
     }
+    prev = ring;
+  }
+  const tip = new THREE.Vector3(0, centerY + 0.055, half + 0.24);
+  for (let j = 0; j < 32; j++) {
+    const jn = (j + 1) % 32;
+    const a = prev[j], b = prev[jn];
+    if ((a.y + b.y + tip.y) / 3 < 1.95) continue;
+    const baseIndex = positions.length / 3;
+    pushPoint(tip, positions); pushPoint(a, positions); pushPoint(b, positions);
+    indices.push(baseIndex, baseIndex + 1, baseIndex + 2);
   }
   if (!indices.length) return null;
   const geo = new THREE.BufferGeometry();
@@ -344,6 +384,188 @@ function makeCabSideGlass(shape) {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * The final front visor: a shallow, trapezoidal windscreen that covers the
+ * rounded white tip cap. It is deliberately small and dished back at the
+ * edges so it reads as part of the nose rather than a round porthole.
+ */
+function makeFrontVisor(shape) {
+  const half = CAR_LENGTH / 2;
+  const cols = 10;
+  const rows = 3;
+  const make = (scale = 1, zOffset = 0) => {
+    const positions = [];
+    const indices = [];
+    for (let j = 0; j <= rows; j++) {
+      const v = j / rows;
+      const y = lerp(2.20, 2.98, v);
+      const halfWidth = lerp(0.74, 0.54, v) * scale;
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols;
+        const x = (u * 2 - 1) * halfWidth;
+        const edge = Math.abs(u * 2 - 1);
+        const z = half + 0.245 + zOffset + (1 - edge * edge) * 0.030 + (1 - v) * 0.012;
+        positions.push(x, y, z);
+      }
+    }
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const a = j * (cols + 1) + i;
+        const b = a + 1;
+        const c = a + cols + 1;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    return g;
+  };
+  return { glass: make(1.0, 0.020), frame: make(1.10, 0.004) };
+}
+
+/**
+ * A small, slightly dished front windscreen at the very tip. The rounded
+ * shell cap was still visible as a bright oval even with the upper patch;
+ * this covers the cap itself, while a chrome ring keeps the glazing readable
+ * as a framed window rather than a black sticker.
+ */
+function makeFrontWindscreen(shape) {
+  const half = CAR_LENGTH / 2;
+  const seg = 48;
+  const centerY = 2.52;
+  const rx = 0.92;
+  const ry = 0.60;
+  const zBase = half + 0.252;
+  const positions = [];
+  const indices = [];
+  const ring = (scale, zLift) => {
+    const out = [];
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      out.push(new THREE.Vector3(Math.cos(a) * rx * scale, centerY + Math.sin(a) * ry * scale, zBase + zLift));
+    }
+    return out;
+  };
+  const buildRing = (inner, outer, zLift) => {
+    const a = ring(inner, zLift);
+    const b = ring(outer, zLift);
+    for (let i = 0; i < seg; i++) {
+      const j = (i + 1) % seg;
+      const base = positions.length / 3;
+      positions.push(a[i].x, a[i].y, a[i].z, b[i].x, b[i].y, b[i].z, a[j].x, a[j].y, a[j].z, b[j].x, b[j].y, b[j].z);
+      indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
+  };
+  // Chrome surround first, glass on top.
+  buildRing(0.98, 1.10, 0.006);
+  const frameGeo = new THREE.BufferGeometry();
+  frameGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  frameGeo.setIndex(indices);
+  frameGeo.computeVertexNormals();
+
+  const gp = [];
+  const gi = [];
+  const center = new THREE.Vector3(0, centerY, zBase + 0.025);
+  gp.push(center.x, center.y, center.z);
+  for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * Math.PI * 2;
+    gp.push(Math.cos(a) * rx, centerY + Math.sin(a) * ry, zBase + 0.014);
+  }
+  for (let i = 0; i < seg; i++) {
+    const j = (i + 1) % seg;
+    gi.push(0, 1 + i, 1 + j);
+  }
+  const glassGeo = new THREE.BufferGeometry();
+  glassGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+  glassGeo.setIndex(gi);
+  glassGeo.computeVertexNormals();
+  return { glass: glassGeo, frame: frameGeo };
+}
+
+/**
+ * Curved cab side glazing built parametrically on the actual shell. The
+ * earlier version selected arbitrary shell faces by their normal; at the
+ * narrowing nose those faces ended up inside the body and were invisible.
+ * Here every column asks the shell for its outermost side point at a given
+ * height, so the glass follows the tumblehome and remains exposed.
+ */
+function makeCabSideGlass(shape) {
+  const half = CAR_LENGTH / 2;
+  const z0 = 2.72;
+  const z1 = 11.25;
+  const columns = 28;
+  const rows = 7;
+  const pointAt = (z, targetY, side) => {
+    const profile = shellProfile(shape, true, false, z);
+    const center = profile.centerY;
+    let lo = 0;
+    let hi = Math.PI / 2;
+    if (targetY < center) { lo = -Math.PI / 2; hi = 0; }
+    for (let k = 0; k < 16; k++) {
+      const mid = (lo + hi) * 0.5;
+      const p = shellPoint(profile, mid);
+      if (p.y < targetY) lo = mid; else hi = mid;
+    }
+    const p = shellPoint(profile, (lo + hi) * 0.5);
+    return new THREE.Vector3(side * Math.abs(p.x), p.y, z);
+  };
+  const build = (zStart, zEnd, yBottom, yTop, endInset, offset) => {
+    const positions = [];
+    const indices = [];
+    const grid = [];
+    for (let i = 0; i <= columns; i++) {
+      const t = i / columns;
+      const z = zStart + (zEnd - zStart) * t;
+      const rake = smoothstep(0.55, 1.0, t);
+      const bottom = yBottom + rake * 0.045;
+      const top = yTop - rake * 0.10;
+      grid[i] = [];
+      for (let j = 0; j <= rows; j++) {
+        const r = j / rows;
+        // Rounded front/rear ends of the window.
+        const endRound = Math.min(1, t / 0.06, (1 - t) / 0.06);
+        const yy = bottom + (top - bottom) * r + (1 - Math.min(1, endRound)) * (0.5 - r) * 0.10;
+        for (const side of [-1, 1]) {
+          const p = pointAt(z, yy, side);
+          const radial = new THREE.Vector3(p.x, p.y - CENTER_Y, p.z).normalize();
+          grid[i][j * 2 + (side > 0 ? 1 : 0)] = new THREE.Vector3(
+            p.x + radial.x * offset,
+            p.y + radial.y * offset,
+            p.z + radial.z * offset
+          );
+        }
+      }
+    }
+    for (let i = 0; i < columns; i++) {
+      for (let j = 0; j < rows; j++) {
+        for (const s of [0, 1]) {
+          const a = grid[i][j * 2 + s];
+          const b = grid[i][(j + 1) * 2 + s];
+          const c = grid[i + 1][j * 2 + s];
+          const d = grid[i + 1][(j + 1) * 2 + s];
+          if (!a || !b || !c || !d) continue;
+          const base = positions.length / 3;
+          for (const q of [a, c, b, d]) positions.push(q.x, q.y, q.z);
+          if (s === 0) indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+          else indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+  return {
+    glass: build(z0 + 0.08, z1 - 0.08, 2.35, 2.95, 0, 0.075),
+    frame: build(z0, z1, 2.27, 3.04, 0, 0.040)
+  };
 }
 
 function makeMaterials(train) {
@@ -436,12 +658,14 @@ function makeMaterials(train) {
   const sheenRight = makeSheenMaterial(false);
   const sheenLeft = makeSheenMaterial(true);
   const canopy = new THREE.MeshPhysicalMaterial({
-    color: '#080e11',
-    roughness: 0.15,
-    metalness: 0.46,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.075,
-    envMapIntensity: 1.15,
+    color: '#0a1418',
+    // Keep the cab glazing dark. A near-mirror canopy turned the low sun into
+    // a white oval that read as a hole in the nose from the front camera.
+    roughness: 0.36,
+    metalness: 0.16,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.55,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -531,7 +755,7 @@ function buildAxleAssembly(materials) {
   return b.build({ name: 'axle', castShadow: true, receiveShadow: true });
 }
 
-function makeSideRibbon(shape, isLead, isTail, side, z0, z1, yBase, height, off, materialKey, isWindow = false) {
+function makeSideRibbon(shape, isLead, isTail, side, z0, z1, yBase, height, off, materialKey, isWindow = false, sweepScale = 1) {
   const samples = 52;
   const positions = [];
   const uvs = [];
@@ -543,7 +767,7 @@ function makeSideRibbon(shape, isLead, isTail, side, z0, z1, yBase, height, off,
     const z = lerp(z0, z1, i / samples);
     const profile = shellProfile(shape, isLead, isTail, z);
     const noseT = clamp((z - (half - noseLen)) / noseLen);
-    const sweep = isLead && !isWindow ? smoothstep(0.30, 1, noseT) * 0.28 : 0;
+    const sweep = isLead && !isWindow ? smoothstep(0.30, 1, noseT) * 0.28 * sweepScale : 0;
     const y = yBase + sweep - (isWindow ? profile.roofDrop * 0.55 : 0);
     const x = side * (HALF_WIDTH * profile.widthScale + off);
     positions.push(x, y - height * 0.5, z, x, y + height * 0.5, z);
@@ -570,8 +794,8 @@ function buildCar(train, materials, isLead, isTail, hasPantograph, index = 0) {
   const shape = SHAPE_INFO[train.shape] || SHAPE_INFO.fuxing;
   const builder = new MeshBuilder(materials);
   const shell = makeCarShell(train.shape, isLead, isTail);
-  builder.add(shell, null, 'body');
-  shell.dispose();
+  builder.add(shell.body, null, 'body');
+  if (shell.glass) builder.add(shell.glass, null, 'canopy');
 
   // Underframe, equipment and skirt.
   builder.box(2.66, 0.34, CAR_LENGTH - 2.2, 0, 0.74, 0, 0, 0, 0, 'metal');
@@ -619,7 +843,7 @@ function buildCar(train, materials, isLead, isTail, hasPantograph, index = 0) {
     if (!isLead && !isTail) {
       segments.push([-10.85, -8.00], [-6.80, 6.80], [8.00, 10.85]);
     } else if (isLead) {
-      segments.push([-10.85, 7.0]);
+      segments.push([-10.85, 2.8]);
     } else {
       segments.push([-7.95, 10.85]);
     }
@@ -656,6 +880,13 @@ function buildCar(train, materials, isLead, isTail, hasPantograph, index = 0) {
     // band and gold pinstripe stay unbroken around the nose sweep.
     builder.add(makeSideRibbon(train.shape, isLead, isTail, side, -CAR_LENGTH / 2 + 0.45, CAR_LENGTH / 2 - 0.28, 2.10, 0.22, 0.038, 'accent'), null, 'accent');
     builder.add(makeSideRibbon(train.shape, isLead, isTail, side, -CAR_LENGTH / 2 + 0.45, CAR_LENGTH / 2 - 0.42, 1.94, 0.036, 0.041, 'pinstripe'), null, 'pinstripe');
+    if (isLead) {
+      // Silver surround where the flat passenger glazing hands over to the
+      // curved cab window. This makes the side window read as a window, not a
+      // long black decal ending in white.
+      builder.add(makeSideRibbon(train.shape, isLead, isTail, side, 2.78, 10.28, 2.235, 0.024, 0.052, 'rim', false, 0), null, 'rim');
+      builder.add(makeSideRibbon(train.shape, isLead, isTail, side, 2.78, 9.35, 2.985, 0.020, 0.046, 'rim', false, 0), null, 'rim');
+    }
     // Two narrow trim lines below the window band.
     builder.box(0.012, 0.018, CAR_LENGTH - 2.5, side * (HALF_WIDTH + 0.006), 2.24, 0, 0, 0, 0, 'metal');
     // The cab side window continues the glazing into the nose instead of
@@ -701,12 +932,12 @@ function buildCar(train, materials, isLead, isTail, hasPantograph, index = 0) {
     builder.box(0.80, 0.25, 0.035, 0, 1.12, CAR_LENGTH / 2 - 0.22, 0, 0, 0, 'metal');
     builder.box(0.92, 0.20, 0.022, 0, 3.03, CAR_LENGTH / 2 - 0.95, 0, 0, 0, 'metal');
     // A red/gold livery slash across the lower nose and a dark coupler hatch.
-    builder.box(0.94, 0.060, 0.08, 0, 1.80, CAR_LENGTH / 2 + 0.26, -0.04, 0, 0, 'accent');
+    builder.box(0.94, 0.060, 0.08, 0, 1.80, CAR_LENGTH / 2 - 0.02, -0.04, 0, 0, 'accent');
     builder.box(0.84, 0.020, 0.07, 0, 1.71, CAR_LENGTH / 2 + 0.27, -0.04, 0, 0, 'pinstripe');
-    builder.box(1.18, 0.10, 0.12, 0, 1.16, CAR_LENGTH / 2 + 0.23, 0, 0, 0, 'metal');
-    builder.box(1.25, 0.16, 0.14, 0, 1.27, CAR_LENGTH / 2 + 0.21, 0, 0, 0, 'body');
-    builder.box(0.54, 0.23, 0.07, 0, 0.92, CAR_LENGTH / 2 + 0.25, -0.02, 0, 0, 'gasket');
-    builder.box(0.38, 0.035, 0.08, 0, 1.06, CAR_LENGTH / 2 + 0.27, 0, 0, 0, 'metal');
+    builder.box(1.18, 0.10, 0.12, 0, 1.16, CAR_LENGTH / 2 - 0.06, 0, 0, 0, 'metal');
+    builder.box(1.25, 0.16, 0.14, 0, 1.27, CAR_LENGTH / 2 - 0.08, 0, 0, 0, 'body');
+    builder.box(0.54, 0.23, 0.07, 0, 0.92, CAR_LENGTH / 2 - 0.05, -0.02, 0, 0, 'gasket');
+    builder.box(0.38, 0.035, 0.08, 0, 1.06, CAR_LENGTH / 2 - 0.01, 0, 0, 0, 'metal');
     // Cab roof horn.
     builder.cylinder(0.045, 0.06, 0.36, 8, 0.85, 4.28, CAR_LENGTH / 2 - 2.6, Math.PI / 2, 0, 0, 'metal');
   }
@@ -749,31 +980,6 @@ function buildCar(train, materials, isLead, isTail, hasPantograph, index = 0) {
   carGroup.userData.isLead = isLead;
   carGroup.userData.isTail = isTail;
   carGroup.userData.index = index;
-
-  // The lead car's cab glass is cut from the actual nose surface. This is the
-  // change that removes the old white-oval / flat-visor read at the front.
-  if (isLead) {
-    const canopy = makeNoseCanopy(train.shape);
-    if (canopy) {
-      const glassMesh = new THREE.Mesh(canopy.glass, materials.canopy);
-      glassMesh.name = 'cab-canopy';
-      glassMesh.renderOrder = 3;
-      glassMesh.castShadow = false;
-      glassMesh.receiveShadow = false;
-      carGroup.add(glassMesh);
-    }
-  }
-
-  if (isLead) {
-    const sideGlass = makeCabSideGlass(train.shape);
-    if (sideGlass) {
-      const mesh = new THREE.Mesh(sideGlass, materials.canopy);
-      mesh.name = 'cab-side-window';
-      mesh.renderOrder = 2;
-      mesh.castShadow = false;
-      carGroup.add(mesh);
-    }
-  }
 
   // Axles are separate so they can rotate independently of the body.
   const axleList = [];

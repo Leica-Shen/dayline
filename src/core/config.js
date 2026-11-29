@@ -1,5 +1,5 @@
 export const WORLD_SEED = 1867;
-export const GAME_VERSION = '1.4.0';
+export const GAME_VERSION = '1.5.0';
 export const START_Z = 0;
 export const TRAIN_START_Z = 260;
 export const MENU_TRAIN_Z = 770;

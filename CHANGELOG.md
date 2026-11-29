@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.0] — 2026-11-29
+
+### Cab glazing and nose
+- Rebuilt the lead car's upper nose and cab side glazing as **body/glass triangles of the actual shell**, replacing the separate overlay surfaces. This removes the white hole, floating black panels and camera-facing z-fighting.
+- Replaced the mirror-like canopy material that reflected the low sun into a white oval; the glazing is now rough dark glass.
+- Lengthened and lowered the CR400AF nose, extended the curved cab window band into the nose and added a thin silver sill/top trim.
+- Removed the obsolete floating windscreen/porthole/visor overlays.
+
+### Sky
+- Replaced the ineffective authored cloud map with a projected procedural FBM cumulus deck and high cirrus; the deck is visible at normal horizon-facing views, has sun-facing highlights and shadowed bases, and no equirectangular seam.
+- Removed the unused cloud texture fetch and shader uniform.
+
+### Verification
+- `npm test` passes physics, branch routing and invitation config checks.
+- `npm run build` passes.
+- Headless chase: 60.3 fps at 1440×900 with the new cloud shader.
+- New four-angle frozen-camera/free-look study and real-photograph comparison generated at `docs/images/`.
+- Remaining gaps documented: polygonal glazing split boundary, nose wedge, A-pillar/frame, roof equipment and bogie detail; water reflection is still nearest-surface only.
+
 ## [1.4.0] — 2026-11-29
 
 ### Invitation and controls
